@@ -190,7 +190,7 @@ state|3|job_detail
 schema|manifest|1
 schema|provenance|1
 provenance|crate|lodalite-web-wasm
-provenance|version|0.1.0
+provenance|version|0.0.1
 provenance|source_commit|<git commit>
 provenance|source_dirty|false
 provenance|rustc_version|1.99.1
