@@ -81,6 +81,8 @@ pub enum ControlKind {
     Button,
     /// Select / dropdown.
     Select,
+    /// Not exposed as a control.
+    Hidden,
 }
 
 impl ControlKind {
@@ -89,6 +91,7 @@ impl ControlKind {
         match self {
             Self::Button => "button",
             Self::Select => "select",
+            Self::Hidden => "hidden",
         }
     }
 }
@@ -262,6 +265,18 @@ pub enum Action {
     ScrollUp = 5,
     /// Scroll down.
     ScrollDown = 6,
+    /// Open the current address.
+    Open = 7,
+    /// Show the keyboard help screen.
+    ShowHelp = 8,
+    /// Edit the address.
+    EditAddress = 9,
+    /// Quit the browser.
+    Quit = 10,
+    /// Return to startup.
+    Startup = 11,
+    /// Set screen dimensions.
+    SetScreenSize = 12,
 }
 
 impl Action {
@@ -275,6 +290,12 @@ impl Action {
             4 => Some(Self::NextView),
             5 => Some(Self::ScrollUp),
             6 => Some(Self::ScrollDown),
+            7 => Some(Self::Open),
+            8 => Some(Self::ShowHelp),
+            9 => Some(Self::EditAddress),
+            10 => Some(Self::Quit),
+            11 => Some(Self::Startup),
+            12 => Some(Self::SetScreenSize),
             _ => None,
         }
     }
@@ -286,6 +307,27 @@ const RATE_ARG: &[ArgSpec] = &[ArgSpec {
     domain: Domain::Rates,
     required: true,
 }];
+
+const SCREEN_SIZE_ARGS: &[ArgSpec] = &[
+    ArgSpec {
+        name: "cols",
+        kind: ArgKind::U32,
+        domain: Domain::IntRange(
+            crate::screen::MIN_SCREEN_COLS as i64,
+            crate::screen::MAX_SCREEN_COLS as i64,
+        ),
+        required: true,
+    },
+    ArgSpec {
+        name: "rows",
+        kind: ArgKind::U32,
+        domain: Domain::IntRange(
+            crate::screen::MIN_SCREEN_ROWS as i64,
+            crate::screen::MAX_SCREEN_ROWS as i64,
+        ),
+        required: true,
+    },
+];
 
 /// Announced clock rates.
 pub const RATES: &[RateSpec] = &[
@@ -376,6 +418,60 @@ pub const ACTIONS: &[ActionSpec] = &[
         style: StyleKind::Secondary,
         args: RATE_ARG,
     },
+    ActionSpec {
+        id: Action::Open as u32,
+        name: "open",
+        label: "Open address",
+        key: "Enter",
+        control: ControlKind::Button,
+        style: StyleKind::Primary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::ShowHelp as u32,
+        name: "show_help",
+        label: "Show keyboard help",
+        key: "?",
+        control: ControlKind::Button,
+        style: StyleKind::Secondary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::EditAddress as u32,
+        name: "edit_address",
+        label: "Edit address",
+        key: "e",
+        control: ControlKind::Button,
+        style: StyleKind::Secondary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::Quit as u32,
+        name: "quit",
+        label: "Quit",
+        key: "q",
+        control: ControlKind::Button,
+        style: StyleKind::Secondary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::Startup as u32,
+        name: "startup",
+        label: "Startup",
+        key: "Esc",
+        control: ControlKind::Button,
+        style: StyleKind::Secondary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::SetScreenSize as u32,
+        name: "set_screen_size",
+        label: "Screen size",
+        key: "",
+        control: ControlKind::Hidden,
+        style: StyleKind::Secondary,
+        args: SCREEN_SIZE_ARGS,
+    },
 ];
 
 /// Announced output artifacts.
@@ -384,25 +480,25 @@ pub const OUTPUTS: &[OutputSpec] = &[
         id: "screen",
         filename: "screen.txt",
         source: "screen",
-        key: "Q",
+        key: "",
     },
     OutputSpec {
         id: "report",
         filename: "report.md",
         source: "report",
-        key: "E",
+        key: "",
     },
     OutputSpec {
         id: "manual",
         filename: "manual.txt",
         source: "manual",
-        key: "M",
+        key: "",
     },
     OutputSpec {
         id: "help",
         filename: "help.txt",
         source: "help",
-        key: "H",
+        key: "",
     },
 ];
 
@@ -454,7 +550,7 @@ pub const STATES: &[StateSpec] = &[
 
 /// The machine's complete contract.
 pub const CONTRACT: MachineContract = MachineContract {
-    abi: 8,
+    abi: 9,
     title: "LodaLiteWeb — browser TTY",
     subtitle: "JS hypervisor + Rust no_std text screen",
     screen: ScreenSpec {
@@ -480,6 +576,19 @@ fn write_contract(out: &mut impl fmt::Write) -> fmt::Result {
         "screen|{}|{}",
         CONTRACT.screen.cols, CONTRACT.screen.rows
     )?;
+    writeln!(
+        out,
+        "screen_bounds|{}|{}|{}|{}",
+        crate::screen::MIN_SCREEN_COLS,
+        crate::screen::MAX_SCREEN_COLS,
+        crate::screen::MIN_SCREEN_ROWS,
+        crate::screen::MAX_SCREEN_ROWS
+    )?;
+    writeln!(out, "browser|startup|about:start")?;
+    writeln!(out, "browser|mode|startup")?;
+    writeln!(out, "browser|mode|viewer")?;
+    writeln!(out, "browser|mode|help")?;
+    writeln!(out, "browser|mode|quit")?;
     writeln!(out, "rate_action|{}", CONTRACT.rate_action)?;
     for rate in CONTRACT.rates {
         writeln!(out, "rate|{}|{}|{}", rate.hz, rate.label, rate.key)?;
@@ -913,7 +1022,7 @@ mod tests {
     fn help_and_manual_include_provenance() {
         let mut help = TextSink::<4096>::new();
         write_help(&mut help, &TEST_PROVENANCE).unwrap();
-        assert!(help.as_str().contains("ABI 8"));
+        assert!(help.as_str().contains("ABI 9"));
         assert!(help.as_str().contains("Contract fingerprint 0x"));
         assert!(help.as_str().contains("Run -> action 0"));
 
@@ -935,12 +1044,12 @@ mod tests {
         let mut sink = TextSink::<4096>::new();
         write_manifest(&mut sink, &TEST_PROVENANCE).unwrap();
         let text = sink.as_str();
-        assert!(text.starts_with("schema|contract|1\nabi|8\n"));
+        assert!(text.starts_with("schema|contract|1\nabi|9\n"));
         assert!(text.contains("rate|60|60 Hz|2\n"));
         assert!(text.contains("action|0|Run|R|button|primary\n"));
         assert!(text.contains("arg|2|hz|rate|required|rates\n"));
-        assert!(text.contains("download|report|report.md|report|E\n"));
-        assert!(text.contains("download|manual|manual.txt|manual|M\n"));
+        assert!(text.contains("download|report|report.md|report|\n"));
+        assert!(text.contains("download|manual|manual.txt|manual|\n"));
         assert!(text.contains("rate_limit|token_bucket|10|1000|10|client|logical|queue|true\n"));
         assert!(text.contains("consistency|eventual\n"));
         assert!(text.contains("state|3|job_detail\n"));

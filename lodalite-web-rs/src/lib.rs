@@ -41,6 +41,9 @@ pub use policy::{
 };
 pub use render::{render_machine, render_view};
 pub use scenario::SCENARIO;
-pub use screen::{Screen, SCREEN_COLS, SCREEN_ROWS};
+pub use screen::{
+    Screen, MAX_SCREEN_COLS, MAX_SCREEN_ROWS, MIN_SCREEN_COLS, MIN_SCREEN_ROWS, SCREEN_COLS,
+    SCREEN_ROWS,
+};
 pub use text::TextSink;
 pub use time::{Clock, Timebase};

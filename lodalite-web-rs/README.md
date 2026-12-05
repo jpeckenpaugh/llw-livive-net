@@ -1,56 +1,83 @@
 # lodalite-web
 
-A reduced-fidelity, inspectable `#![no_std]` state machine that replays the
-cp.livive.net snapshot scenario and emits the same six text views as the Python
-`LodaLiteWeb` harness.
+Deterministic, allocation-free `#![no_std]` core for LodaLiteWeb.
 
-It deliberately does **not** implement HTTP, JSON, JavaScript, CSS, layout, or
-allocation. The host supplies a static scenario; this crate owns the state
-transitions and semantic text rendering.
+The crate owns the scenario model, state machine, text renderer, configurable
+character screen, logical clock, execution policy primitives, and the
+self-describing machine contract.
 
-## Layout
+## Modules
 
 ```text
+src/contract.rs   machine contract, actions, rates, outputs, states,
+                  execution policy, help, manual, provenance hooks,
+                  contract fingerprint
 src/machine.rs    scenario model, phases, events, reducer
-src/render.rs     text rendering for login/dashboard/job-detail
-src/scenario.rs   static fixture for the cp.livive.net demo scenario
+src/policy.rs     execution modes, pacing, token bucket, deadlines,
+                  propagation windows, consistency and wait policies
+src/render.rs     six view text renderers
+src/scenario.rs   static cp.livive.net fixture
+src/screen.rs     configurable character-cell screen
 src/text.rs       fixed-buffer UTF-8 sink and money formatting
-src/bin/play.rs   std host harness that writes files
-tests/snapshots.rs
-golden/*.txt      expected outputs
+src/time.rs       timebase and logical clock
+src/bin/play.rs   std host harness
 ```
 
-## Run
+## Screen
+
+```text
+default: 100 x 36
+minimum:  40 x 12
+maximum: 160 x 60
+```
+
+The screen stores Unicode scalars and supports borders, centered text, wrapping,
+scrolling, and flattened text output.
+
+## Contract
+
+The contract declares:
+
+- ABI
+- title/subtitle
+- default screen size and bounds
+- rates
+- actions and arguments
+- outputs
+- states
+- execution policy
+
+It also generates:
+
+- the line-oriented host manifest
+- short help text
+- the full machine manual
+- a stable contract fingerprint
+
+The machine's action ids come from the same `Action` enum used by dispatch.
+
+## Tests
 
 ```sh
 cargo test
-cargo run -- /tmp/lodalite-web-out
-```
-
-The binary writes:
-
-```text
-/tmp/lodalite-web-out/
-├── text/*.txt      six text snapshots
-└── state/*.txt     inspectable machine state per view
-```
-
-## Verify without std output
-
-```sh
 cargo build --target wasm32-unknown-unknown
 ```
 
-The library itself is `#![no_std]`, forbids unsafe code, and has no
-dependencies.
+Current tests cover:
+
+- all six golden snapshots
+- action ids
+- rate support
+- manifest projection
+- help/manual provenance
+- contract fingerprint stability
+- token bucket refill
+- minimum-interval pacing
+- propagation windows
 
 ## Fidelity
 
-The fixture dates are preformatted, so no clock or timezone code is needed.
-Status labels, currency, message visibility, role-specific controls, and table
-rendering are all handled in Rust.
-
-The six generated views match the Python snapshots exactly:
+The six generated views match the committed goldens exactly:
 
 ```text
 login

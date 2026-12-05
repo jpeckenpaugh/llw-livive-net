@@ -1,8 +1,8 @@
 # Browser Reduction Experiment
 
-**Date:** 2026-12-05
+**Date:** 2026-12-05  
+**Status:** historical experiment; see [CONCEPTS.md](CONCEPTS.md) for the current architecture.  
 **Scope:** exploratory test of replacing the Playwright browser path with lighter HTTP/DOM tooling for text extraction.
-**Status:** experiment complete; no production workflow changes made.
 
 ---
 

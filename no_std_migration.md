@@ -1,11 +1,33 @@
 # no_std Migration Inventory
 
-**Status:** analysis only; no migration work started.
+**Status:** historical analysis plus current-boundary notes. See
+[CONCEPTS.md](CONCEPTS.md) for the canonical architecture.
 
-This document inventories everything that is currently outside the Rust
-`no_std` boundary in the LodaLiteWeb test, ordered from easiest to hardest to
-move into `no_std`. It also records the limitations and challenges for each
-area.
+This document inventories areas that were outside the Rust `no_std` boundary
+during the migration experiment, ordered from easiest to hardest. Several items
+listed here have since moved into `no_std`:
+
+- time and logical clock
+- screen layout and wrapping
+- execution policy and rate-limit primitives
+- machine contract, help, manual, and provenance projection
+- golden comparison and report text
+
+The current core modules are:
+
+```text
+lodalite-web-rs/src/contract.rs
+lodalite-web-rs/src/machine.rs
+lodalite-web-rs/src/policy.rs
+lodalite-web-rs/src/render.rs
+lodalite-web-rs/src/scenario.rs
+lodalite-web-rs/src/screen.rs
+lodalite-web-rs/src/text.rs
+lodalite-web-rs/src/time.rs
+```
+
+The matrix below remains useful as a record of the original boundary and the
+seams that were evaluated.
 
 ---
 

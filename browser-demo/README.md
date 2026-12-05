@@ -45,7 +45,8 @@ PORT=8080 ./build.sh
 - Instantiates the Rust Wasm guest
 - Reads the Rust-emitted UI manifest
 - Builds buttons, rate selector, and download controls from the manifest
-- Asks Rust to render a 100×36 character-cell screen
+- Asks Rust to render the startup browser screen
+- Starts at 100×36 by default; screen size is configurable at runtime
 - Sends semantic actions to Rust
 - Paints the returned screen text into one `<pre>`
 - Downloads the manifest-named `screen.txt` or `report.md`
@@ -53,7 +54,30 @@ PORT=8080 ./build.sh
 JS does not compose cards, metrics, or view layout. It loads Wasm, reads the
 manifest, forwards actions, and paints the screen.
 
+## Browser modes
+
+```text
+Startup  default browser shell
+Viewer   six text snapshots and timing
+Help     generated keyboard help
+Quit     closed screen; Enter restarts
+```
+
+The startup screen is the default path. The address is editable state.
+
 ## Actions
+
+Startup:
+
+```text
+Enter  Open address
+e      Edit address
+?      Show keyboard help
+Esc    Return to startup
+q      Quit
+```
+
+Viewer:
 
 ```text
 R  run scenario
@@ -66,8 +90,9 @@ S  scroll down
 2  60 Hz
 3  10 Hz
 4  1 Hz
-Q  download screen.txt
 ```
+
+Downloads are generated as buttons from the manifest.
 
 The same actions are available as buttons above the screen.
 
@@ -82,6 +107,10 @@ lod_help_render
 lod_help_ptr / lod_help_len
 
 lod_action
+lod_action2
+lod_set_screen_size
+lod_text_input / lod_text_backspace / lod_editing
+
 lod_screen_render
 lod_screen_ptr / lod_screen_len
 lod_screen_rows / lod_screen_cols
@@ -115,10 +144,12 @@ Example:
 
 ```text
 schema|contract|1
-abi|8
+abi|9
 title|LodaLiteWeb — browser TTY
 subtitle|JS hypervisor + Rust no_std text screen
 screen|100|36
+screen_bounds|40|160|12|60
+browser|startup|about:start
 rate_action|2
 rate|1000|1000 Hz|1
 rate|60|60 Hz|2
@@ -139,11 +170,19 @@ action|4|Next|D|button|secondary
 action|5|PgUp|W|button|secondary
 action|6|PgDn|S|button|secondary
 action|2|Clock||select|secondary
+action|7|Open address|Enter|button|primary
+action|8|Show keyboard help|?|button|secondary
+action|9|Edit address|e|button|secondary
+action|10|Quit|q|button|secondary
+action|11|Startup|Esc|button|secondary
+action|12|Screen size||hidden|secondary
 arg|2|hz|rate|required|rates
-download|screen|screen.txt|screen|Q
-download|report|report.md|report|E
-download|manual|manual.txt|manual|M
-download|help|help.txt|help|H
+arg|12|cols|u32|required|40..160
+arg|12|rows|u32|required|12..60
+download|screen|screen.txt|screen|
+download|report|report.md|report|
+download|manual|manual.txt|manual|
+download|help|help.txt|help|
 state|0|idle
 state|1|login
 state|2|dashboard
@@ -242,6 +281,8 @@ browser-demo/
 
 ## Notes
 
+- The startup screen is the default view at 100×36.
+- Screen size is configurable via the hidden `set_screen_size` action and `lod_set_screen_size`.
 - The six generated views match the committed goldens exactly.
 - Goldens are embedded into the Wasm guest at build time.
 - The screen is composed in `no_std` Rust into a fixed character grid.

@@ -15,7 +15,8 @@ use core::panic::PanicInfo;
 
 use lodalite_web::{
     write_help, write_manifest, write_manual, Action, Clock, Event, Machine, Phase, Provenance,
-    Role, Screen, State, TextSink, Timebase, CONTRACT, SCENARIO, SCREEN_COLS, SCREEN_ROWS,
+    Role, Screen, State, TextSink, Timebase, CONTRACT, MAX_SCREEN_COLS, MAX_SCREEN_ROWS,
+    MIN_SCREEN_COLS, MIN_SCREEN_ROWS, SCENARIO,
 };
 
 const PROVENANCE: Provenance = Provenance {
@@ -43,14 +44,10 @@ const PROVENANCE: Provenance = Provenance {
 const OUTPUT_CAPACITY: usize = 16_384;
 const REPORT_CAPACITY: usize = 32_768;
 const MAX_VIEWS: usize = 16;
-const SCREEN_TEXT_CAPACITY: usize = (SCREEN_COLS + 1) * SCREEN_ROWS + 1;
+const SCREEN_TEXT_CAPACITY: usize = (MAX_SCREEN_COLS + 1) * MAX_SCREEN_ROWS + 1;
 const MANIFEST_CAPACITY: usize = 2048;
 const MANUAL_CAPACITY: usize = 8192;
 const HELP_CAPACITY: usize = 4096;
-const BODY_TOP: usize = 5;
-const BODY_X: usize = 2;
-const BODY_WIDTH: usize = SCREEN_COLS - 4;
-const BODY_ROWS: usize = SCREEN_ROWS - BODY_TOP - 1;
 
 static mut MACHINE: Option<Machine<'static>> = None;
 static mut OUTPUT: TextSink<OUTPUT_CAPACITY> = TextSink::new();
@@ -67,6 +64,21 @@ static mut HELP_TEXT: TextSink<HELP_CAPACITY> = TextSink::new();
 static mut SELECTED_VIEW: usize = 0;
 static mut SCROLL: usize = 0;
 static mut RUN_COMPLETE: bool = false;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BrowserMode {
+    Startup,
+    Viewer,
+    Help,
+    Quit,
+}
+
+static mut MODE: BrowserMode = BrowserMode::Startup;
+static mut EDITING: bool = false;
+static mut ADDRESS: [u8; 128] = [0; 128];
+static mut ADDRESS_LEN: usize = 0;
+
+const DEFAULT_ADDRESS: &[u8] = b"https://cp.livive.net/";
 
 const GOLDENS: &[(&str, &str)] = &[
     (
@@ -181,16 +193,184 @@ fn write_row(screen: &mut Screen, row: usize, args: fmt::Arguments<'_>) {
     screen.write_line(row, line.as_str());
 }
 
-fn compose_screen() -> usize {
+fn ensure_address() {
+    unsafe {
+        if ADDRESS_LEN == 0 {
+            let count = DEFAULT_ADDRESS.len().min(ADDRESS.len());
+            ADDRESS[..count].copy_from_slice(&DEFAULT_ADDRESS[..count]);
+            ADDRESS_LEN = count;
+        }
+    }
+}
+
+fn address_str() -> &'static str {
+    unsafe {
+        ensure_address();
+        core::str::from_utf8(&ADDRESS[..ADDRESS_LEN]).unwrap_or("")
+    }
+}
+
+fn draw_border(screen: &mut Screen, row: usize) {
+    let cols = screen.cols();
+    if row >= screen.rows() || cols < 2 {
+        return;
+    }
+    screen.put(0, row, '+');
+    for x in 1..cols - 1 {
+        screen.put(x, row, '-');
+    }
+    screen.put(cols - 1, row, '+');
+}
+
+fn draw_title(screen: &mut Screen, left: &str, right: &str) {
+    let cols = screen.cols();
+    let mut line = TextSink::<MAX_SCREEN_COLS>::new();
+    let _ = write!(line, "| {left}");
+    while line.as_str().chars().count() < cols.saturating_sub(right.chars().count() + 2) {
+        let _ = line.write_char(' ');
+    }
+    let _ = write!(line, "{right} |");
+    screen.write_line(1, line.as_str());
+}
+
+fn write_centered(screen: &mut Screen, row: usize, text: &str) {
+    let len = text.chars().count().min(screen.cols());
+    let start = screen.cols().saturating_sub(len) / 2;
+    let mut line = TextSink::<MAX_SCREEN_COLS>::new();
+    for _ in 0..start {
+        let _ = line.write_char(' ');
+    }
+    let _ = line.write_str(text);
+    screen.write_line(row, line.as_str());
+}
+
+fn write_left(screen: &mut Screen, row: usize, col: usize, text: &str) {
+    let mut line = TextSink::<MAX_SCREEN_COLS>::new();
+    for _ in 0..col {
+        let _ = line.write_char(' ');
+    }
+    let _ = line.write_str(text);
+    screen.write_line(row, line.as_str());
+}
+
+fn write_footer(screen: &mut Screen, left: &str, right: &str) {
+    let row = screen.rows().saturating_sub(1);
+    let cols = screen.cols();
+    let mut line = TextSink::<MAX_SCREEN_COLS>::new();
+    let _ = write!(line, "| {left}");
+    while line.as_str().chars().count() < cols.saturating_sub(right.chars().count() + 2) {
+        let _ = line.write_char(' ');
+    }
+    let _ = write!(line, "{right} |");
+    screen.write_line(row, line.as_str());
+}
+
+fn draw_frame(screen: &mut Screen, left: &str, right: &str) {
+    draw_border(screen, 0);
+    draw_title(screen, left, right);
+    draw_border(screen, 2);
+    draw_border(screen, screen.rows().saturating_sub(2));
+}
+
+const STARTUP_LOGO: &[&str] = &[
+    r"                   _              _       _     _ _",
+    r"                  | |    ___   __| | __ _| |   (_) |_ ___",
+    r"                  | |   / _ \ / _` |/ _` | |   | | __/ _ \",
+    r"                  | |__| (_) | (_| | (_| | |___| | ||  __/",
+    r"                  |_____\___/ \__,_|\__,_|_____|_|\__\___|",
+];
+
+fn write_action_hint(screen: &mut Screen, row: usize, name: &str) {
+    if let Some(action) = CONTRACT.action(name) {
+        let key = if action.key.is_empty() {
+            "—"
+        } else {
+            action.key
+        };
+        write_row(screen, row, format_args!("  {key:<6} {}", action.label));
+    }
+}
+
+fn compose_startup() -> usize {
+    unsafe {
+        ensure_address();
+        SCREEN.clear();
+        draw_frame(&mut SCREEN, "LodaLiteWeb Browser", "Startup");
+
+        let top = 3usize;
+        let bottom = SCREEN.rows().saturating_sub(3);
+        let content_height = bottom.saturating_sub(top);
+        let block_height = 16usize;
+        let start = top + content_height.saturating_sub(block_height) / 2;
+
+        for (index, line) in STARTUP_LOGO.iter().enumerate() {
+            if start + index < bottom {
+                write_centered(&mut SCREEN, start + index, line);
+            }
+        }
+        write_centered(&mut SCREEN, start + 6, "W E B   B R O W S E R");
+
+        let open_row = start + 9;
+        write_left(&mut SCREEN, open_row, 3, "Open URL");
+        let mut address_line = TextSink::<MAX_SCREEN_COLS>::new();
+        let _ = write!(address_line, "> {}", address_str());
+        if EDITING {
+            let _ = address_line.write_char('|');
+        }
+        write_left(&mut SCREEN, open_row + 1, 3, address_line.as_str());
+
+        let hint_rows = [open_row + 3, open_row + 4, open_row + 5, open_row + 6];
+        let names = ["open", "edit_address", "show_help", "quit"];
+        for (row, name) in hint_rows.into_iter().zip(names) {
+            if row < bottom {
+                write_action_hint(&mut SCREEN, row, name);
+            }
+        }
+
+        let status = if EDITING { "Editing address" } else { "Ready" };
+        let right = format_args!("Text mode   {} cols x {}", SCREEN.cols(), SCREEN.rows());
+        let mut right_line = TextSink::<64>::new();
+        let _ = right_line.write_fmt(right);
+        write_footer(&mut SCREEN, status, right_line.as_str());
+        flush_screen()
+    }
+}
+
+fn compose_help() -> usize {
+    unsafe {
+        let _ = build_help();
+        let text = HELP_TEXT.as_str();
+        SCREEN.clear();
+        draw_frame(&mut SCREEN, "Help", "Help");
+        let top = 3usize;
+        let bottom = SCREEN.rows().saturating_sub(3);
+        let width = SCREEN.cols().saturating_sub(4);
+        SCREEN.write_wrapped_scrolled(2, top, width, bottom.saturating_sub(top), text, 0);
+        write_footer(&mut SCREEN, "Esc Startup", "Keyboard help");
+        flush_screen()
+    }
+}
+
+fn compose_quit() -> usize {
+    unsafe {
+        SCREEN.clear();
+        draw_frame(&mut SCREEN, "LodaLiteWeb Browser", "Closed");
+        let row = SCREEN.rows() / 2;
+        write_centered(&mut SCREEN, row.saturating_sub(1), "Browser closed.");
+        write_centered(&mut SCREEN, row + 1, "Press Enter to restart.");
+        write_footer(&mut SCREEN, "Closed", "Quit");
+        flush_screen()
+    }
+}
+
+fn compose_viewer() -> usize {
     unsafe {
         let count = SCENARIO.views.len().min(MAX_VIEWS);
         if count == 0 {
             SCREEN.clear();
             write_row(&mut SCREEN, 0, format_args!("LodaLiteWeb — browser TTY"));
             write_row(&mut SCREEN, 1, format_args!("no views configured"));
-            SCREEN_TEXT.clear();
-            let _ = SCREEN.write_flattened(&mut SCREEN_TEXT);
-            return SCREEN_TEXT.len();
+            return flush_screen();
         }
 
         let selected = SELECTED_VIEW.min(count - 1);
@@ -250,14 +430,17 @@ fn compose_screen() -> usize {
         write_row(
             &mut SCREEN,
             4,
-            format_args!("[R]run [X]reset [A/D]view [W/S]scroll [1-4]rate [Q]screen [E]report [M]manual [H]help"),
+            format_args!("[R]run [X]reset [A/D]view [W/S]scroll [1-4]rate  |  downloads: buttons"),
         );
 
-        let lines = Screen::line_count(text, BODY_WIDTH);
-        let max_scroll = lines.saturating_sub(BODY_ROWS);
+        let body_top = 5usize;
+        let body_width = SCREEN.cols().saturating_sub(4);
+        let body_rows = SCREEN.rows().saturating_sub(body_top + 1);
+        let lines = Screen::line_count(text, body_width);
+        let max_scroll = lines.saturating_sub(body_rows);
         let scroll = SCROLL.min(max_scroll);
         SCROLL = scroll;
-        SCREEN.write_wrapped_scrolled(BODY_X, BODY_TOP, BODY_WIDTH, BODY_ROWS, text, scroll);
+        SCREEN.write_wrapped_scrolled(2, body_top, body_width, body_rows, text, scroll);
 
         let match_label = if !run_complete {
             "pending"
@@ -268,16 +451,31 @@ fn compose_screen() -> usize {
         };
         write_row(
             &mut SCREEN,
-            SCREEN_ROWS - 1,
+            SCREEN.rows().saturating_sub(1),
             format_args!(
                 "scroll {}/{}   lines {}   match {}",
                 scroll, max_scroll, lines, match_label
             ),
         );
 
+        flush_screen()
+    }
+}
+
+fn flush_screen() -> usize {
+    unsafe {
         SCREEN_TEXT.clear();
         let _ = SCREEN.write_flattened(&mut SCREEN_TEXT);
         SCREEN_TEXT.len()
+    }
+}
+
+fn compose_screen() -> usize {
+    match unsafe { MODE } {
+        BrowserMode::Startup => compose_startup(),
+        BrowserMode::Viewer => compose_viewer(),
+        BrowserMode::Help => compose_help(),
+        BrowserMode::Quit => compose_quit(),
     }
 }
 
@@ -403,6 +601,9 @@ pub extern "C" fn lod_reset() {
         SCROLL = 0;
         RUN_COMPLETE = false;
         REPORT.clear();
+        MODE = BrowserMode::Startup;
+        EDITING = false;
+        ensure_address();
     }
 }
 
@@ -655,12 +856,12 @@ pub extern "C" fn lod_screen_len() -> usize {
 
 #[no_mangle]
 pub extern "C" fn lod_screen_rows() -> u32 {
-    SCREEN_ROWS as u32
+    unsafe { SCREEN.rows() as u32 }
 }
 
 #[no_mangle]
 pub extern "C" fn lod_screen_cols() -> u32 {
-    SCREEN_COLS as u32
+    unsafe { SCREEN.cols() as u32 }
 }
 
 #[no_mangle]
@@ -673,51 +874,145 @@ pub extern "C" fn lod_scroll() -> u32 {
     unsafe { SCROLL as u32 }
 }
 
-/// Apply a semantic UI action, rerender the screen, and return its length.
-///
-/// Actions:
-///   0 run, 1 reset, 2 set timebase (arg = Hz), 3 previous view,
-///   4 next view, 5 scroll up, 6 scroll down.
-#[no_mangle]
-pub extern "C" fn lod_action(action: u32, arg: u32) -> usize {
+fn dispatch(action: u32, arg0: u32, arg1: u32) -> usize {
     match Action::from_u32(action) {
         Some(Action::Run) => {
             let _ = lod_run_all();
             unsafe {
+                MODE = BrowserMode::Viewer;
+                EDITING = false;
                 RUN_COMPLETE = true;
                 SELECTED_VIEW = 0;
                 SCROLL = 0;
             }
         }
+        Some(Action::Open) => unsafe {
+            if MODE == BrowserMode::Quit {
+                MODE = BrowserMode::Startup;
+                EDITING = false;
+                ensure_address();
+            } else {
+                let _ = lod_run_all();
+                MODE = BrowserMode::Viewer;
+                EDITING = false;
+                RUN_COMPLETE = true;
+                SELECTED_VIEW = 0;
+                SCROLL = 0;
+            }
+        },
         Some(Action::Reset) => lod_reset(),
         Some(Action::SetTimebase) => {
-            let _ = lod_set_timebase(arg);
+            let _ = lod_set_timebase(arg0);
             unsafe {
-                if RUN_COMPLETE {
+                if MODE == BrowserMode::Viewer && RUN_COMPLETE {
                     let _ = lod_run_all();
                 }
             }
         }
         Some(Action::PreviousView) => unsafe {
-            SELECTED_VIEW = SELECTED_VIEW.saturating_sub(1);
-            SCROLL = 0;
+            if MODE == BrowserMode::Viewer {
+                SELECTED_VIEW = SELECTED_VIEW.saturating_sub(1);
+                SCROLL = 0;
+            }
         },
         Some(Action::NextView) => unsafe {
-            let count = SCENARIO.views.len().min(MAX_VIEWS);
-            if SELECTED_VIEW + 1 < count {
-                SELECTED_VIEW += 1;
+            if MODE == BrowserMode::Viewer {
+                let count = SCENARIO.views.len().min(MAX_VIEWS);
+                if SELECTED_VIEW + 1 < count {
+                    SELECTED_VIEW += 1;
+                }
+                SCROLL = 0;
             }
-            SCROLL = 0;
         },
         Some(Action::ScrollUp) => unsafe {
-            SCROLL = SCROLL.saturating_sub(BODY_ROWS);
+            if MODE == BrowserMode::Viewer {
+                SCROLL = SCROLL.saturating_sub(SCREEN.rows().saturating_sub(6));
+            }
         },
         Some(Action::ScrollDown) => unsafe {
-            SCROLL = SCROLL.saturating_add(BODY_ROWS);
+            if MODE == BrowserMode::Viewer {
+                SCROLL = SCROLL.saturating_add(SCREEN.rows().saturating_sub(6));
+            }
+        },
+        Some(Action::ShowHelp) => unsafe {
+            MODE = BrowserMode::Help;
+            EDITING = false;
+        },
+        Some(Action::EditAddress) => unsafe {
+            MODE = BrowserMode::Startup;
+            EDITING = true;
+            ensure_address();
+        },
+        Some(Action::Quit) => unsafe {
+            MODE = BrowserMode::Quit;
+            EDITING = false;
+        },
+        Some(Action::Startup) => unsafe {
+            MODE = BrowserMode::Startup;
+            EDITING = false;
+            ensure_address();
+        },
+        Some(Action::SetScreenSize) => unsafe {
+            if (MIN_SCREEN_COLS..=MAX_SCREEN_COLS).contains(&(arg0 as usize))
+                && (MIN_SCREEN_ROWS..=MAX_SCREEN_ROWS).contains(&(arg1 as usize))
+            {
+                SCREEN.resize(arg0 as usize, arg1 as usize);
+                SCROLL = 0;
+            }
         },
         None => {}
     }
     compose_screen()
+}
+
+/// Apply a semantic UI action, rerender the screen, and return its length.
+#[no_mangle]
+pub extern "C" fn lod_action(action: u32, arg: u32) -> usize {
+    dispatch(action, arg, 0)
+}
+
+/// Apply an action with two arguments.
+#[no_mangle]
+pub extern "C" fn lod_action2(action: u32, arg0: u32, arg1: u32) -> usize {
+    dispatch(action, arg0, arg1)
+}
+
+#[no_mangle]
+pub extern "C" fn lod_set_screen_size(cols: u32, rows: u32) -> u32 {
+    let _ = dispatch(Action::SetScreenSize as u32, cols, rows);
+    unsafe { (SCREEN.cols() as u32) << 16 | SCREEN.rows() as u32 }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_text_input(ch: u32) -> usize {
+    unsafe {
+        if EDITING && (32..=126).contains(&ch) && ADDRESS_LEN < ADDRESS.len() {
+            ADDRESS[ADDRESS_LEN] = ch as u8;
+            ADDRESS_LEN += 1;
+        }
+    }
+    compose_screen()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_text_backspace() -> usize {
+    unsafe {
+        if EDITING && ADDRESS_LEN > 0 {
+            ADDRESS_LEN -= 1;
+        }
+    }
+    compose_screen()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_editing() -> u32 {
+    unsafe {
+        if EDITING {
+            1
+        } else {
+            0
+        }
+    }
 }
 
 #[no_mangle]

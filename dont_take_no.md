@@ -477,7 +477,25 @@ manual.txt  full contract, policy, provenance, and replay rules
 Both are generated from the same Rust contract. A host can expose `--help`
 without maintaining its own copy of the action list or usage text.
 
-Current ABI: `8`.
+## Browser startup mode
+
+The default screen is now a text browser shell, not the help path.
+
+- default screen: `100x36`
+- supported range: `40..160` columns and `12..60` rows
+- startup actions: open address, edit address, help, quit, startup
+- Enter opens the existing scenario viewer
+- `?` enters the help screen
+- `q` enters the closed screen
+- the address is editable text
+- the address and screen size are machine state
+- screen size is configurable through the hidden `set_screen_size` action and
+  `lod_set_screen_size`
+
+The startup shell renders its own borders, title bar, logo, address, action
+hints, and footer at every screen render.
+
+Current ABI: `9`.
 
 
 

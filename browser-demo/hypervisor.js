@@ -96,8 +96,10 @@ function setRate(hz) {
 function buildControls(parsed) {
   controlsEl.innerHTML = "";
   rateSelect = null;
+  keyMap.clear();
 
   for (const action of parsed.actions) {
+    if (action.control === "hidden") continue;
     if (action.control === "select") {
       const label = document.createElement("label");
       label.className = "rate-control";
@@ -225,12 +227,40 @@ async function boot() {
 
 document.addEventListener("keydown", (event) => {
   if (!wasmExports || event.target instanceof HTMLSelectElement) return;
-  const binding = keyMap.get(event.key.toLowerCase());
+
+  if (Number(wasmExports.lod_editing()) === 1) {
+    if (event.key === "Enter" || event.key === "Escape") {
+      // Fall through to the manifest binding.
+    } else if (event.key === "Backspace") {
+      const length = Number(wasmExports.lod_text_backspace());
+      screenEl.textContent = readString(wasmExports.lod_screen_ptr(), length);
+      event.preventDefault();
+      return;
+    } else if (event.key.length === 1) {
+      const length = Number(wasmExports.lod_text_input(event.key.charCodeAt(0)));
+      screenEl.textContent = readString(wasmExports.lod_screen_ptr(), length);
+      event.preventDefault();
+      return;
+    }
+  }
+
+  const keyName = event.key === "Escape" ? "esc" : event.key.toLowerCase();
+  const binding = keyMap.get(keyName);
   if (!binding) return;
   event.preventDefault();
   if (binding.type === "action") applyAction(binding.id);
   else if (binding.type === "rate") setRate(binding.hz);
   else if (binding.type === "download") downloadById(binding.id);
 });
+
+window.lodaResize = (cols, rows) => {
+  if (!wasmExports) return null;
+  const length = Number(wasmExports.lod_action2(12, cols, rows));
+  screenEl.textContent = readString(wasmExports.lod_screen_ptr(), length);
+  return {
+    cols: Number(wasmExports.lod_screen_cols()),
+    rows: Number(wasmExports.lod_screen_rows()),
+  };
+};
 
 boot();
