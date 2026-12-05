@@ -7,15 +7,30 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <main class="stage">
-    <section class="browser-window">
+  <main id="app" class="app-shell">
+    <section class="browser-pane">
       <nav id="navbar" class="navbar" aria-label="Browser navigation"></nav>
-      <div class="screen-shell">
+      <div class="screen-viewport">
         <pre id="screen" class="screen" aria-live="polite">loading Rust Wasm…</pre>
+      </div>
+    </section>
+
+    <div id="devtools-splitter" class="splitter" hidden></div>
+
+    <section id="devtools" class="devtools" hidden>
+      <div class="devtools-head">
+        <div id="devtools-tabs" class="devtools-tabs"></div>
+        <button id="devtools-close" type="button" title="Close DevTools" aria-label="Close DevTools">✕</button>
+      </div>
+      <div id="devtools-body" class="devtools-body"></div>
+      <div class="devtools-footer">
+        <span>Rust telemetry buffers</span>
+        <span>live refresh</span>
       </div>
     </section>
   </main>
 
+  <span id="cell-measure" class="cell-measure" aria-hidden="true">MMMMMMMMMM</span>
   <div id="status" class="status" hidden>boot</div>
   <script type="module" src="/hypervisor.js"></script>
 </body>

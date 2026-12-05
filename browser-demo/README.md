@@ -19,7 +19,15 @@ Browser tab
 There is no Python, Pyodide, Node runtime, Playwright, Chromium, or backend at
 runtime. The local Python server only serves static files.
 
-## Run
+## Published demo
+
+<https://llw.livive.net/>
+
+GitHub Pages deploys `.github/workflows/pages.yml` on every push to `main`.
+The workflow builds the Wasm guest, captures the three favorite pages into
+static text, and publishes `browser-demo` plus `_site/pages/*.txt`.
+
+## Run locally
 
 ```bash
 cd browser-demo
@@ -53,8 +61,9 @@ PORT=8080 ./build.sh
 - Loads favorite URLs through the local `/page` text proxy
 - Writes fetched page text into Rust page memory
 
-The page is centered and sized to the screen content. It contains only the
-navigation bar and the machine-rendered screen.
+The appliance now uses a full-viewport shell. The browser pane fills the
+available space; the screen font is fitted to the pane with `ResizeObserver`
+and recalculated on resolution changes and inspector docking.
 
 JS does not compose cards, metrics, or view layout. It loads Wasm, reads the
 manifest, forwards actions, and paints the screen.
@@ -229,6 +238,34 @@ It returns:
 meta, events, console, network, storage, heap, gc, engine
 ```
 
+## DevTools inspector
+
+The `▤` toolbar icon opens a docked DevTools drawer under the appliance.
+The browser pane and inspector share the viewport; the splitter is draggable.
+Panels are generated from the manifest:
+
+```text
+Metadata, Events, Console, Network, Storage, Heap, GC, Engine
+```
+
+The drawer refreshes live from the Rust buffers. `F12` toggles it; `Esc` closes
+it while open.
+
+Manifest entries:
+
+```text
+nav|▤|devtools|0|DevTools|
+devtools|toggle|F12
+devtools|panel|meta|Metadata
+devtools|panel|events|Events
+devtools|panel|console|Console
+devtools|panel|network|Network
+devtools|panel|storage|Storage
+devtools|panel|heap|Heap
+devtools|panel|gc|GC
+devtools|panel|engine|Engine
+```
+
 ## UI manifest
 
 Rust emits the manifest from `lodalite-web-rs/src/contract.rs`. The JS
@@ -239,7 +276,7 @@ Example:
 
 ```text
 schema|contract|1
-abi|15
+abi|16
 title|LodaLiteWeb — browser TTY
 subtitle|JS hypervisor + Rust no_std text screen
 screen|100|36
@@ -260,6 +297,16 @@ nav|✕|button|16|Cancel|
 nav|⌖|button|9|Address|
 nav|★|menu|0|Favorites|favorites
 nav|▦|menu|0|Resolution|display
+nav|▤|devtools|0|DevTools|
+devtools|toggle|F12
+devtools|panel|meta|Metadata
+devtools|panel|events|Events
+devtools|panel|console|Console
+devtools|panel|network|Network
+devtools|panel|storage|Storage
+devtools|panel|heap|Heap
+devtools|panel|gc|GC
+devtools|panel|engine|Engine
 favorite|cp.livive.net/login|https://cp.livive.net/login
 favorite|lexd.livive.net|https://lexd.livive.net/
 favorite|mo-lab.livive.net|https://mo-lab.livive.net/
@@ -295,8 +342,8 @@ action|15|Refresh||hidden|secondary
 action|16|Cancel||hidden|secondary
 action|17|Display profile||hidden|secondary
 arg|2|hz|rate|required|rates
-arg|12|cols|u32|required|40..160
-arg|12|rows|u32|required|12..60
+arg|12|cols|u32|required|40..240
+arg|12|rows|u32|required|12..80
 download|screen|screen.txt|screen|
 download|report|report.md|report|
 download|manual|manual.txt|manual|
@@ -305,6 +352,14 @@ state|0|idle
 state|1|login
 state|2|dashboard
 state|3|job_detail
+buffer|meta|4096
+buffer|event|256|32768
+buffer|console|128|32768
+buffer|network|128|65536
+buffer|storage|128|32768
+buffer|heap|5|1966080
+buffer|gc|512
+buffer|engine|512
 schema|manifest|1
 schema|provenance|1
 provenance|crate|lodalite-web-wasm
@@ -352,7 +407,17 @@ instruction manual. Both are generated from the same contract.
 - replay rules
 - toolchain and build provenance
 
-The browser exposes both through generated `help.txt` and `manual.txt` buttons.
+The machine exposes both through the ABI. The current browser UI does not
+expose download buttons; a host can read `lod_help_*` and `lod_manual_*` and
+provide its own download controls.
+
+## GitHub Pages fallback
+
+GitHub Pages is static, so `/page?url=...` is unavailable there. The Pages
+build captures the three favorites into `pages/*.txt` and writes `pages.json`.
+The browser tries the local proxy first, then falls back to the captured text.
+
+Typed addresses outside the captured favorites show a static-deployment message.
 
 ## Provenance
 
@@ -390,8 +455,10 @@ timing metadata changes.
 ```text
 browser-demo/
 ├── index.html         controls + one text screen
-├── hypervisor.js      Wasm load, action forwarding, screen paint, downloads
+├── hypervisor.js      Wasm load, action forwarding, screen paint, DevTools
 ├── serve.py           static server + favorite-page text proxy
+├── build_site.py      GitHub Pages static builder + page capture
+├── CNAME              llw.livive.net
 ├── build.sh           build + serve
 ├── lodalite.wasm      generated Wasm guest (ignored by git)
 └── styles.css

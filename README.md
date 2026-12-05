@@ -15,6 +15,10 @@ its own contract, screen state, help, manual, policy, report, and provenance.
 
 ## Browser demo
 
+Published at <https://llw.livive.net/>.
+
+Local:
+
 ```bash
 cd browser-demo
 ./build.sh

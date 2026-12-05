@@ -208,6 +208,8 @@ pub enum NavKind {
     Button,
     /// Menu opened by the host.
     Menu,
+    /// Host-side devtools toggle.
+    Devtools,
 }
 
 impl NavKind {
@@ -216,6 +218,7 @@ impl NavKind {
         match self {
             Self::Button => "button",
             Self::Menu => "menu",
+            Self::Devtools => "devtools",
         }
     }
 }
@@ -780,6 +783,13 @@ pub const NAV: &[NavSpec] = &[
         action: 0,
         menu: "display",
     },
+    NavSpec {
+        label: "▤",
+        title: "DevTools",
+        kind: NavKind::Devtools,
+        action: 0,
+        menu: "",
+    },
 ];
 
 /// Browser favorites.
@@ -800,7 +810,7 @@ pub const FAVORITES: &[FavoriteSpec] = &[
 
 /// The machine's complete contract.
 pub const CONTRACT: MachineContract = MachineContract {
-    abi: 15,
+    abi: 16,
     title: "LodaLiteWeb — browser TTY",
     subtitle: "JS hypervisor + Rust no_std text screen",
     screen: ScreenSpec {
@@ -868,6 +878,15 @@ fn write_contract(out: &mut impl fmt::Write) -> fmt::Result {
     for favorite in CONTRACT.favorites {
         writeln!(out, "favorite|{}|{}", favorite.label, favorite.url)?;
     }
+    writeln!(out, "devtools|toggle|F12")?;
+    writeln!(out, "devtools|panel|meta|Metadata")?;
+    writeln!(out, "devtools|panel|events|Events")?;
+    writeln!(out, "devtools|panel|console|Console")?;
+    writeln!(out, "devtools|panel|network|Network")?;
+    writeln!(out, "devtools|panel|storage|Storage")?;
+    writeln!(out, "devtools|panel|heap|Heap")?;
+    writeln!(out, "devtools|panel|gc|GC")?;
+    writeln!(out, "devtools|panel|engine|Engine")?;
     writeln!(out, "rate_action|{}", CONTRACT.rate_action)?;
     for rate in CONTRACT.rates {
         writeln!(out, "rate|{}|{}|{}", rate.hz, rate.label, rate.key)?;
@@ -1335,7 +1354,7 @@ mod tests {
     fn help_and_manual_include_provenance() {
         let mut help = TextSink::<4096>::new();
         write_help(&mut help, &TEST_PROVENANCE).unwrap();
-        assert!(help.as_str().contains("ABI 15"));
+        assert!(help.as_str().contains("ABI 16"));
         assert!(help.as_str().contains("Contract fingerprint 0x"));
         assert!(help.as_str().contains("Run -> action 0"));
 
@@ -1357,7 +1376,7 @@ mod tests {
         let mut sink = TextSink::<4096>::new();
         write_manifest(&mut sink, &TEST_PROVENANCE).unwrap();
         let text = sink.as_str();
-        assert!(text.starts_with("schema|contract|1\nabi|15\n"));
+        assert!(text.starts_with("schema|contract|1\nabi|16\n"));
         assert!(text.contains("rate|60|60 Hz|2\n"));
         assert!(text.contains("action|0|Run|R|button|primary\n"));
         assert!(text.contains("arg|2|hz|rate|required|rates\n"));
@@ -1368,6 +1387,8 @@ mod tests {
         assert!(text.contains("nav|←|button|13|Back|\n"));
         assert!(text.contains("nav|★|menu|0|Favorites|favorites\n"));
         assert!(text.contains("nav|▦|menu|0|Resolution|display\n"));
+        assert!(text.contains("nav|▤|devtools|0|DevTools|\n"));
+        assert!(text.contains("devtools|panel|network|Network\n"));
         assert!(text.contains("favorite|cp.livive.net/login|https://cp.livive.net/login\n"));
         assert!(text.contains("display_action|17\n"));
         assert!(text.contains("display|phone-portrait|Phone portrait|40|66|portrait\n"));

@@ -12,16 +12,23 @@ listed here have since moved into `no_std`:
 - execution policy and rate-limit primitives
 - machine contract, help, manual, and provenance projection
 - golden comparison and report text
+- metadata, event, console, and network buffers
+- storage, heap, GC, and engine lifecycle state machines
 
 The current core modules are:
 
 ```text
 lodalite-web-rs/src/contract.rs
+lodalite-web-rs/src/engine.rs
+lodalite-web-rs/src/gc.rs
+lodalite-web-rs/src/heap.rs
 lodalite-web-rs/src/machine.rs
 lodalite-web-rs/src/policy.rs
 lodalite-web-rs/src/render.rs
 lodalite-web-rs/src/scenario.rs
 lodalite-web-rs/src/screen.rs
+lodalite-web-rs/src/storage.rs
+lodalite-web-rs/src/telemetry.rs
 lodalite-web-rs/src/text.rs
 lodalite-web-rs/src/time.rs
 ```

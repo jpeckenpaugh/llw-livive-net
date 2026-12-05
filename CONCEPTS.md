@@ -59,10 +59,10 @@ browser-demo
   JS hypervisor
   Wasm loading
   manifest ingestion
-  control generation
+  icon nav / menus / resolution / DevTools generation
   key/input forwarding
-  text painting
-  downloads
+  screen painting
+  telemetry inspection
 
 serve.py
   local static file server only
@@ -93,20 +93,30 @@ The manifest is a line-oriented projection of the contract:
 
 ```text
 schema|contract|1
-abi|9
+abi|16
 title|LodaLiteWeb — browser TTY
 screen|100|36
-screen_bounds|40|160|12|60
+screen_bounds|40|240|12|80
 browser|startup|about:start
 rate_action|2
 rate|1000|1000 Hz|1
+nav|←|button|13|Back|
+nav|★|menu|0|Favorites|favorites
+nav|▤|devtools|0|DevTools|
 action|0|Run|R|button|primary
-action|7|Open address|Enter|button|primary
+action|17|Display profile||hidden|secondary
 arg|2|hz|rate|required|rates
-download|screen|screen.txt|screen|
-download|report|report.md|report|
+arg|12|cols|u32|required|40..240
+arg|12|rows|u32|required|12..80
+buffer|meta|4096
+buffer|event|256|32768
+buffer|gc|512
+buffer|engine|512
 state|0|idle
 ```
+
+The full generated manifest and `manual.txt` are the source of truth; this
+excerpt is illustrative.
 
 The contract also produces:
 
@@ -142,13 +152,15 @@ Current actions:
 | 14 | `forward` | browser forward |
 | 15 | `refresh` | browser refresh |
 | 16 | `cancel` | cancel editing / return to startup |
+| 17 | `set_display_profile` | select a display profile |
 
 The args are declared:
 
 ```text
 set_timebase   hz: rate
-set_screen_size cols: 40..160
-set_screen_size rows: 12..60
+set_screen_size cols: 40..240
+set_screen_size rows: 12..80
+set_display_profile profile: 0..5
 ```
 
 ---
@@ -168,10 +180,12 @@ Quit
 The startup state is the default.
 
 The UI chrome is an icon navigation bar: Back, Forward, Refresh, Cancel,
-Address, Favorites, and Resolution. Resolution opens a menu of display profiles. The Address
-button clears the field for entry; Enter loads the typed URL through the host
-text proxy. The address button enters address-edit mode. Favorites
-opens a menu whose entries come from the Rust contract.
+Address, Favorites, and Resolution. Resolution opens a menu of display profiles.
+The host page uses a full-viewport shell: the browser pane fills the available
+space, the screen font is fitted to the pane, and the DevTools inspector docks
+below with a draggable splitter. The Address button clears the field for entry;
+Enter loads the typed URL through the host text proxy. Favorites opens a menu
+whose entries come from the Rust contract.
 
 ### Startup
 
@@ -399,8 +413,9 @@ controls without changing the machine.
 The JS hypervisor currently owns:
 
 - loading and instantiating Wasm
-- reading manifest/help/manual/screen/report bytes
-- building the browser nav bar, favorites menu, and resolution selector from the manifest
+- reading manifest and screen bytes
+- reading telemetry buffers
+- building the icon nav bar, favorites menu, resolution menu, and DevTools tabs from the manifest
 - fetching favorite URLs through the local text proxy
 - mapping keys and text input to actions
 - painting one `<pre>`
@@ -439,10 +454,22 @@ Python is only the local static server.
 
 ---
 
+## Hosting
+
+The demo is published at:
+
+```text
+https://llw.livive.net/
+```
+
+GitHub Pages builds the Wasm guest and a static site. Local development uses
+`serve.py` for the `/page` proxy; Pages captures the favorites into
+`pages/*.txt` and falls back through `pages.json`.
+
 ## Current verification
 
 ```text
-Rust core tests:         8 passed
+Rust core tests:         18 passed
 Rust snapshot tests:     2 passed
 Browser startup:         100x36
 Browser resize:          80x24 verified
@@ -450,8 +477,8 @@ Browser viewer:          6/6 exact
 Browser help:            generated and rendered
 Browser edit address:    working
 Browser quit/restart:    working
-ABI:                     15
-Wasm size:               ~278 KiB
+ABI:                     16
+Wasm size:               ~279 KiB
 Guest memory:            ~1.56 MiB
 ```
 

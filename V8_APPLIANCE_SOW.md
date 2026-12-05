@@ -17,7 +17,7 @@
 | WP4 GC | Implemented | `gc.rs`, GC phases, `lod_gc_begin` / `lod_gc_step` |
 | WP5 engine lifecycle | Implemented | `engine.rs`, lifecycle events, `lod_engine_event` |
 
-Current ABI: `15`.
+Current ABI: `16`.
 
 Current browser artifacts:
 
@@ -25,6 +25,7 @@ Current browser artifacts:
 screen.txt, help.txt, manual.txt, report.md
 metadata, event log, console log, network log,
 storage, heap, GC, engine lifecycle
+host DevTools: Metadata, Events, Console, Network, Storage, Heap, GC, Engine
 ```
 
 The ECMAScript engine/oracle is still deferred.
@@ -85,10 +86,10 @@ dont_take_no.md                    design principles and seams
 ### Measured state
 
 ```text
-ABI                       15
-Rust core tests           8
+ABI                       16
+Rust core tests           18
 snapshot tests            2
-Wasm size                 ~278 KiB
+Wasm size                 ~279 KiB
 guest memory              ~1.56 MiB
 display profiles          phone, tablet, desktop, desktop-wide
 browser output            screen.txt, help.txt, manual.txt, report.md
@@ -651,12 +652,14 @@ Binary records may be added later behind the same logical schema.
 Initial capacities are intentionally conservative and part of the contract:
 
 ```text
-metadata       64 fields
-event log      256 entries / 64 KiB
+metadata       4096-byte projection
+event log      256 entries / 32 KiB
 console        128 entries / 32 KiB
 network        128 entries / 64 KiB
 storage        128 entries / 32 KiB
-heap regions   8 regions / 1 MiB modeled
+heap regions   5 regions / 1,966,080 bytes modeled
+gc state       512-byte projection
+engine state   512-byte projection
 ```
 
 Capacities are compiled constants and announced by the machine contract.
@@ -668,14 +671,14 @@ Capacities are compiled constants and announced by the machine contract.
 The machine contract will add:
 
 ```text
-buffer|meta|64
-buffer|event|256|65536
+buffer|meta|4096
+buffer|event|256|32768
 buffer|console|128|32768
 buffer|network|128|65536
 buffer|storage|128|32768
-buffer|heap|8|1048576
-buffer|gc|...
-buffer|engine|...
+buffer|heap|5|1966080
+buffer|gc|512
+buffer|engine|512
 ```
 
 New ABI exports are listed in each work package.
