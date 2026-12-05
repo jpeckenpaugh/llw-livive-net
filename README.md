@@ -6,6 +6,7 @@ its own contract, screen state, help, manual, policy, report, and provenance.
 ## Start here
 
 - [CONCEPTS.md](CONCEPTS.md) — current architecture, contract, browser modes, time, policy, provenance
+- [V8_APPLIANCE_SOW.md](V8_APPLIANCE_SOW.md) — statement of work for metadata, logs, storage, heap, GC, and engine lifecycle
 - [dont_take_no.md](dont_take_no.md) — design philosophy and migration seams
 - [browser-demo/README.md](browser-demo/README.md) — browser demo and controls
 - [lodalite-web-rs/README.md](lodalite-web-rs/README.md) — `no_std` core crate
