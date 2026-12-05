@@ -1,0 +1,17 @@
+cp.livive.net — Client Portal
+/login
+
+cp.livive.net
+
+Client Portal & Field Service Manager
+
+EMAIL
+PASSWORD
+Sign in
+DEMO ACCOUNTS
+Admin Owner
+Tech One
+Tech Two
+Client One
+Client Two
+Client Three

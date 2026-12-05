@@ -1,0 +1,44 @@
+cp.livive.net — Client Portal
+/admin
+
+cp.livive.net
+Admin Owner
+Admin
+Build report
+Log out
+Admin dashboard
+New Job
+TITLE
+ADDRESS
+DESCRIPTION
+CUSTOMER
+Select customer…
+Client One (client1@cp.livive.net)
+Client Two (client2@cp.livive.net)
+Client Three (client3@cp.livive.net)
+TECHNICIAN
+Unassigned
+Tech One (tech1@cp.livive.net)
+Tech Two (tech2@cp.livive.net)
+STATUS
+pending
+scheduled
+in progress
+completed
+Create job
+All jobs
+Stair Runner Installation
+789 Pine Road, Springfield
+Pending
+Client Three · Tech One
+Dec 5, 2026, 03:23 AM
+Bedroom Carpet Replacement
+456 Oak Avenue, Springfield
+Scheduled
+Client Two · Tech Two
+Dec 5, 2026, 03:23 AM
+Living Room & Hallway Carpet Install
+123 Maple Street, Springfield
+In Progress
+Client One · Tech One
+Dec 5, 2026, 03:23 AM

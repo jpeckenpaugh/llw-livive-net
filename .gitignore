@@ -4,3 +4,7 @@
 artifacts/
 __pycache__/
 *.pyc
+
+# Rust build outputs
+target/
+lodalite-web-out/

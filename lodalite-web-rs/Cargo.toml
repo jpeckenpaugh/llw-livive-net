@@ -1,0 +1,9 @@
+[package]
+name = "lodalite-web"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+license = "MIT"
+description = "Reduced-fidelity, inspectable no_std state machine for cp.livive.net text snapshots"
+
+[dependencies]

@@ -1,0 +1,76 @@
+cp.livive.net — Client Portal
+/admin/jobs/1
+
+cp.livive.net
+Admin Owner
+Admin
+Build report
+Log out
+← Back to admin dashboard
+Living Room & Hallway Carpet Install
+In Progress
+
+123 Maple Street, Springfield
+
+Remove existing carpet and install new carpet in the living room and hallway, including disposal.
+
+CUSTOMER
+Client One (client1@cp.livive.net)
+TECHNICIAN
+Tech One (tech1@cp.livive.net)
+CREATED
+Dec 5, 2026, 03:23 AM
+STATUS
+pending
+scheduled
+in progress
+completed
+TECHNICIAN
+Unassigned
+Tech One
+Tech Two
+Save
+Messages
+Refresh
+Client One
+Dec 5, 2026, 03:23 AM
+
+Hi! What time will the installer arrive on Monday?
+
+Admin Owner
+Dec 5, 2026, 03:23 AM
+
+Tech One will arrive between 9 and 10am on Monday.
+
+Admin Owner
+Internal
+Dec 5, 2026, 03:23 AM
+
+Subfloor is uneven near the hallway — bring extra padding.
+
+Tech One
+Dec 5, 2026, 03:23 AM
+
+On my way, ETA about 15 minutes.
+
+Shared
+Internal note
+Send
+Quote
+Approved
+DESCRIPTION	QTY	UNIT	UNIT PRICE	AMOUNT
+Carpet — living room	180	sq ft	$3.50	$630.00
+Carpet — hallway	60	sq ft	$3.50	$210.00
+Installation labor	1	job	$450.00	$450.00
+Total	$1,290.00
+Invoice
+Draft
+DESCRIPTION	QTY	UNIT	UNIT PRICE	AMOUNT
+Carpet — living room	180	sq ft	$3.50	$630.00
+Carpet — hallway	60	sq ft	$3.50	$210.00
+Installation labor	1	job	$450.00	$450.00
+Total	$1,290.00
+Status:
+draft
+sent
+paid
