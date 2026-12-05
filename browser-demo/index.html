@@ -3,32 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LodaLiteWeb browser TTY</title>
+  <title>LodaLiteWeb Browser</title>
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <header class="topbar">
-    <div>
-      <h1 id="app-title">LodaLiteWeb</h1>
-      <p id="app-subtitle">loading Rust manifest…</p>
-    </div>
-    <div class="status" id="status">boot</div>
-  </header>
-
-  <main>
-    <div id="controls" class="control-panel"></div>
-
-    <section class="screen-shell">
-      <pre id="screen" class="screen" aria-live="polite">loading Rust Wasm…</pre>
-    </section>
-
-    <section class="explain">
-      <div><b>JS hypervisor</b> loads Wasm, builds controls from the Rust manifest, forwards actions, and paints one text screen.</div>
-      <div><b>Rust <code>no_std</code></b> owns screen layout, actions, labels, keys, rates, downloads, timing, comparison, and the report.</div>
-      <div><b>Manifest</b> is emitted by Rust and ingested by JS. There are no JS action IDs, rate values, or download filenames.</div>
+  <main class="stage">
+    <section class="browser-window">
+      <nav id="navbar" class="navbar" aria-label="Browser navigation"></nav>
+      <div class="screen-shell">
+        <pre id="screen" class="screen" aria-live="polite">loading Rust Wasm…</pre>
+      </div>
     </section>
   </main>
 
+  <div id="status" class="status" hidden>boot</div>
   <script type="module" src="/hypervisor.js"></script>
 </body>
 </html>

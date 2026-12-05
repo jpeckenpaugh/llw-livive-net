@@ -7,9 +7,9 @@ pub const SCREEN_COLS: usize = 100;
 /// Default screen height in character cells.
 pub const SCREEN_ROWS: usize = 36;
 /// Maximum supported width.
-pub const MAX_SCREEN_COLS: usize = 160;
+pub const MAX_SCREEN_COLS: usize = 240;
 /// Maximum supported height.
-pub const MAX_SCREEN_ROWS: usize = 60;
+pub const MAX_SCREEN_ROWS: usize = 80;
 /// Minimum supported width.
 pub const MIN_SCREEN_COLS: usize = 40;
 /// Minimum supported height.

@@ -201,6 +201,64 @@ pub struct OutputSpec {
     pub key: &'static str,
 }
 
+/// Navigation item behavior.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NavKind {
+    /// Direct action button.
+    Button,
+    /// Menu opened by the host.
+    Menu,
+}
+
+impl NavKind {
+    /// Manifest spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Button => "button",
+            Self::Menu => "menu",
+        }
+    }
+}
+
+/// One navigation-bar item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NavSpec {
+    /// Display label (icon or text).
+    pub label: &'static str,
+    /// Accessible title.
+    pub title: &'static str,
+    /// Navigation kind.
+    pub kind: NavKind,
+    /// Action id for button items; zero for menus.
+    pub action: u32,
+    /// Menu source for menu items: favorites, display, or empty.
+    pub menu: &'static str,
+}
+
+/// One display profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DisplayProfile {
+    /// Profile id.
+    pub id: &'static str,
+    /// Display label.
+    pub label: &'static str,
+    /// Character columns.
+    pub cols: usize,
+    /// Character rows.
+    pub rows: usize,
+    /// Orientation label.
+    pub orientation: &'static str,
+}
+
+/// One browser favorite.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FavoriteSpec {
+    /// Display label.
+    pub label: &'static str,
+    /// Target URL.
+    pub url: &'static str,
+}
+
 /// One observable machine state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StateSpec {
@@ -233,6 +291,16 @@ pub struct MachineContract {
     pub states: &'static [StateSpec],
     /// Execution policy announced by the machine.
     pub execution: ExecutionPolicy,
+    /// Browser navigation bar.
+    pub nav: &'static [NavSpec],
+    /// Browser favorites.
+    pub favorites: &'static [FavoriteSpec],
+    /// Alternative display profiles.
+    pub display_profiles: &'static [DisplayProfile],
+    /// Action used to select a display profile.
+    pub display_action: u32,
+    /// Action used to open the current address.
+    pub open_action: u32,
 }
 
 impl MachineContract {
@@ -277,6 +345,16 @@ pub enum Action {
     Startup = 11,
     /// Set screen dimensions.
     SetScreenSize = 12,
+    /// Browser back.
+    Back = 13,
+    /// Browser forward.
+    Forward = 14,
+    /// Browser refresh.
+    Refresh = 15,
+    /// Browser cancel.
+    Cancel = 16,
+    /// Select a display profile.
+    SetDisplayProfile = 17,
 }
 
 impl Action {
@@ -296,6 +374,11 @@ impl Action {
             10 => Some(Self::Quit),
             11 => Some(Self::Startup),
             12 => Some(Self::SetScreenSize),
+            13 => Some(Self::Back),
+            14 => Some(Self::Forward),
+            15 => Some(Self::Refresh),
+            16 => Some(Self::Cancel),
+            17 => Some(Self::SetDisplayProfile),
             _ => None,
         }
     }
@@ -326,6 +409,59 @@ const SCREEN_SIZE_ARGS: &[ArgSpec] = &[
             crate::screen::MAX_SCREEN_ROWS as i64,
         ),
         required: true,
+    },
+];
+
+const DISPLAY_PROFILE_ARGS: &[ArgSpec] = &[ArgSpec {
+    name: "profile",
+    kind: ArgKind::U32,
+    domain: Domain::IntRange(0, (DISPLAY_PROFILES.len() - 1) as i64),
+    required: true,
+}];
+
+/// Announced display profiles.
+pub const DISPLAY_PROFILES: &[DisplayProfile] = &[
+    DisplayProfile {
+        id: "phone-portrait",
+        label: "Phone portrait",
+        cols: 40,
+        rows: 66,
+        orientation: "portrait",
+    },
+    DisplayProfile {
+        id: "phone-landscape",
+        label: "Phone landscape",
+        cols: 72,
+        rows: 30,
+        orientation: "landscape",
+    },
+    DisplayProfile {
+        id: "tablet-portrait",
+        label: "Tablet portrait",
+        cols: 64,
+        rows: 48,
+        orientation: "portrait",
+    },
+    DisplayProfile {
+        id: "tablet-landscape",
+        label: "Tablet landscape",
+        cols: 96,
+        rows: 32,
+        orientation: "landscape",
+    },
+    DisplayProfile {
+        id: "desktop",
+        label: "Desktop",
+        cols: 100,
+        rows: 36,
+        orientation: "landscape",
+    },
+    DisplayProfile {
+        id: "desktop-wide",
+        label: "Desktop wide",
+        cols: 140,
+        rows: 44,
+        orientation: "landscape",
     },
 ];
 
@@ -472,6 +608,51 @@ pub const ACTIONS: &[ActionSpec] = &[
         style: StyleKind::Secondary,
         args: SCREEN_SIZE_ARGS,
     },
+    ActionSpec {
+        id: Action::Back as u32,
+        name: "back",
+        label: "Back",
+        key: "",
+        control: ControlKind::Hidden,
+        style: StyleKind::Secondary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::Forward as u32,
+        name: "forward",
+        label: "Forward",
+        key: "",
+        control: ControlKind::Hidden,
+        style: StyleKind::Secondary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::Refresh as u32,
+        name: "refresh",
+        label: "Refresh",
+        key: "",
+        control: ControlKind::Hidden,
+        style: StyleKind::Secondary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::Cancel as u32,
+        name: "cancel",
+        label: "Cancel",
+        key: "",
+        control: ControlKind::Hidden,
+        style: StyleKind::Secondary,
+        args: &[],
+    },
+    ActionSpec {
+        id: Action::SetDisplayProfile as u32,
+        name: "set_display_profile",
+        label: "Display profile",
+        key: "",
+        control: ControlKind::Hidden,
+        style: StyleKind::Secondary,
+        args: DISPLAY_PROFILE_ARGS,
+    },
 ];
 
 /// Announced output artifacts.
@@ -548,9 +729,78 @@ pub const STATES: &[StateSpec] = &[
     },
 ];
 
+/// Browser navigation bar.
+pub const NAV: &[NavSpec] = &[
+    NavSpec {
+        label: "←",
+        title: "Back",
+        kind: NavKind::Button,
+        action: Action::Back as u32,
+        menu: "",
+    },
+    NavSpec {
+        label: "→",
+        title: "Forward",
+        kind: NavKind::Button,
+        action: Action::Forward as u32,
+        menu: "",
+    },
+    NavSpec {
+        label: "↻",
+        title: "Refresh",
+        kind: NavKind::Button,
+        action: Action::Refresh as u32,
+        menu: "",
+    },
+    NavSpec {
+        label: "✕",
+        title: "Cancel",
+        kind: NavKind::Button,
+        action: Action::Cancel as u32,
+        menu: "",
+    },
+    NavSpec {
+        label: "⌖",
+        title: "Address",
+        kind: NavKind::Button,
+        action: Action::EditAddress as u32,
+        menu: "",
+    },
+    NavSpec {
+        label: "★",
+        title: "Favorites",
+        kind: NavKind::Menu,
+        action: 0,
+        menu: "favorites",
+    },
+    NavSpec {
+        label: "▦",
+        title: "Resolution",
+        kind: NavKind::Menu,
+        action: 0,
+        menu: "display",
+    },
+];
+
+/// Browser favorites.
+pub const FAVORITES: &[FavoriteSpec] = &[
+    FavoriteSpec {
+        label: "cp.livive.net/login",
+        url: "https://cp.livive.net/login",
+    },
+    FavoriteSpec {
+        label: "lexd.livive.net",
+        url: "https://lexd.livive.net/",
+    },
+    FavoriteSpec {
+        label: "mo-lab.livive.net",
+        url: "https://mo-lab.livive.net/",
+    },
+];
+
 /// The machine's complete contract.
 pub const CONTRACT: MachineContract = MachineContract {
-    abi: 9,
+    abi: 14,
     title: "LodaLiteWeb — browser TTY",
     subtitle: "JS hypervisor + Rust no_std text screen",
     screen: ScreenSpec {
@@ -563,6 +813,11 @@ pub const CONTRACT: MachineContract = MachineContract {
     outputs: OUTPUTS,
     states: STATES,
     execution: EXECUTION,
+    nav: NAV,
+    favorites: FAVORITES,
+    display_profiles: DISPLAY_PROFILES,
+    display_action: Action::SetDisplayProfile as u32,
+    open_action: Action::Open as u32,
 };
 
 /// Serialize the contract into the host manifest format.
@@ -584,11 +839,35 @@ fn write_contract(out: &mut impl fmt::Write) -> fmt::Result {
         crate::screen::MIN_SCREEN_ROWS,
         crate::screen::MAX_SCREEN_ROWS
     )?;
+    writeln!(out, "display_action|{}", CONTRACT.display_action)?;
+    writeln!(out, "open_action|{}", CONTRACT.open_action)?;
+    for profile in CONTRACT.display_profiles {
+        writeln!(
+            out,
+            "display|{}|{}|{}|{}|{}",
+            profile.id, profile.label, profile.cols, profile.rows, profile.orientation
+        )?;
+    }
     writeln!(out, "browser|startup|about:start")?;
     writeln!(out, "browser|mode|startup")?;
     writeln!(out, "browser|mode|viewer")?;
     writeln!(out, "browser|mode|help")?;
+    writeln!(out, "browser|mode|page")?;
     writeln!(out, "browser|mode|quit")?;
+    for nav in CONTRACT.nav {
+        writeln!(
+            out,
+            "nav|{}|{}|{}|{}|{}",
+            nav.label,
+            nav.kind.as_str(),
+            nav.action,
+            nav.title,
+            nav.menu
+        )?;
+    }
+    for favorite in CONTRACT.favorites {
+        writeln!(out, "favorite|{}|{}", favorite.label, favorite.url)?;
+    }
     writeln!(out, "rate_action|{}", CONTRACT.rate_action)?;
     for rate in CONTRACT.rates {
         writeln!(out, "rate|{}|{}|{}", rate.hz, rate.label, rate.key)?;
@@ -788,6 +1067,12 @@ pub fn write_help(out: &mut impl fmt::Write, provenance: &Provenance) -> fmt::Re
     }
     writeln!(out)?;
     writeln!(out)?;
+    writeln!(out)?;
+    writeln!(out, "Favorites:")?;
+    for favorite in CONTRACT.favorites {
+        writeln!(out, "  {} — {}", favorite.label, favorite.url)?;
+    }
+    writeln!(out)?;
     writeln!(out, "See manual.txt for the full contract and policy.")?;
     Ok(())
 }
@@ -901,6 +1186,34 @@ pub fn write_manual(out: &mut impl fmt::Write, provenance: &Provenance) -> fmt::
     writeln!(out, "|---:|---|---|")?;
     for rate in CONTRACT.rates {
         writeln!(out, "| {} | {} | {} |", rate.hz, rate.label, rate.key)?;
+    }
+    writeln!(out)?;
+    writeln!(out, "## Navigation")?;
+    writeln!(out)?;
+    for nav in CONTRACT.nav {
+        writeln!(
+            out,
+            "- {} — {} (action {})",
+            nav.label,
+            nav.kind.as_str(),
+            nav.action
+        )?;
+    }
+    writeln!(out)?;
+    writeln!(out, "## Display profiles")?;
+    writeln!(out)?;
+    for profile in CONTRACT.display_profiles {
+        writeln!(
+            out,
+            "- {} (`{}`): {}x{} {}",
+            profile.label, profile.id, profile.cols, profile.rows, profile.orientation
+        )?;
+    }
+    writeln!(out)?;
+    writeln!(out, "## Favorites")?;
+    writeln!(out)?;
+    for favorite in CONTRACT.favorites {
+        writeln!(out, "- {} — {}", favorite.label, favorite.url)?;
     }
     writeln!(out)?;
     writeln!(out, "## Outputs")?;
@@ -1022,7 +1335,7 @@ mod tests {
     fn help_and_manual_include_provenance() {
         let mut help = TextSink::<4096>::new();
         write_help(&mut help, &TEST_PROVENANCE).unwrap();
-        assert!(help.as_str().contains("ABI 9"));
+        assert!(help.as_str().contains("ABI 14"));
         assert!(help.as_str().contains("Contract fingerprint 0x"));
         assert!(help.as_str().contains("Run -> action 0"));
 
@@ -1044,7 +1357,7 @@ mod tests {
         let mut sink = TextSink::<4096>::new();
         write_manifest(&mut sink, &TEST_PROVENANCE).unwrap();
         let text = sink.as_str();
-        assert!(text.starts_with("schema|contract|1\nabi|9\n"));
+        assert!(text.starts_with("schema|contract|1\nabi|14\n"));
         assert!(text.contains("rate|60|60 Hz|2\n"));
         assert!(text.contains("action|0|Run|R|button|primary\n"));
         assert!(text.contains("arg|2|hz|rate|required|rates\n"));
@@ -1052,6 +1365,12 @@ mod tests {
         assert!(text.contains("download|manual|manual.txt|manual|\n"));
         assert!(text.contains("rate_limit|token_bucket|10|1000|10|client|logical|queue|true\n"));
         assert!(text.contains("consistency|eventual\n"));
+        assert!(text.contains("nav|←|button|13|Back|\n"));
+        assert!(text.contains("nav|★|menu|0|Favorites|favorites\n"));
+        assert!(text.contains("nav|▦|menu|0|Resolution|display\n"));
+        assert!(text.contains("favorite|cp.livive.net/login|https://cp.livive.net/login\n"));
+        assert!(text.contains("display_action|17\n"));
+        assert!(text.contains("display|phone-portrait|Phone portrait|40|66|portrait\n"));
         assert!(text.contains("state|3|job_detail\n"));
         assert!(text.contains("schema|provenance|1\n"));
         assert!(text.contains("fingerprint|contract|0x"));

@@ -484,6 +484,11 @@ The default screen is now a text browser shell, not the help path.
 - default screen: `100x36`
 - supported range: `40..160` columns and `12..60` rows
 - startup actions: open address, edit address, help, quit, startup
+- browser nav bar: icon buttons for Back, Forward, Refresh, Cancel, Address,
+  Favorites
+- display profiles: phone/tablet portrait and landscape, desktop, desktop-wide
+- favorites: cp.livive.net/login, lexd.livive.net, mo-lab.livive.net
+- fetched favorite pages display in Rust Page mode
 - Enter opens the existing scenario viewer
 - `?` enters the help screen
 - `q` enters the closed screen
@@ -495,7 +500,7 @@ The default screen is now a text browser shell, not the help path.
 The startup shell renders its own borders, title bar, logo, address, action
 hints, and footer at every screen render.
 
-Current ABI: `9`.
+Current ABI: `14`.
 
 
 

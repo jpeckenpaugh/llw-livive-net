@@ -44,7 +44,7 @@ const PROVENANCE: Provenance = Provenance {
 const OUTPUT_CAPACITY: usize = 16_384;
 const REPORT_CAPACITY: usize = 32_768;
 const MAX_VIEWS: usize = 16;
-const SCREEN_TEXT_CAPACITY: usize = (MAX_SCREEN_COLS + 1) * MAX_SCREEN_ROWS + 1;
+const SCREEN_TEXT_CAPACITY: usize = 32_768;
 const MANIFEST_CAPACITY: usize = 2048;
 const MANUAL_CAPACITY: usize = 8192;
 const HELP_CAPACITY: usize = 4096;
@@ -70,6 +70,7 @@ enum BrowserMode {
     Startup,
     Viewer,
     Help,
+    Page,
     Quit,
 }
 
@@ -77,6 +78,11 @@ static mut MODE: BrowserMode = BrowserMode::Startup;
 static mut EDITING: bool = false;
 static mut ADDRESS: [u8; 128] = [0; 128];
 static mut ADDRESS_LEN: usize = 0;
+
+const PAGE_CAPACITY: usize = 65_536;
+static mut PAGE_BYTES: [u8; PAGE_CAPACITY] = [0; PAGE_CAPACITY];
+static mut PAGE_LEN: usize = 0;
+static mut PAGE_SCROLL: usize = 0;
 
 const DEFAULT_ADDRESS: &[u8] = b"https://cp.livive.net/";
 
@@ -195,7 +201,7 @@ fn write_row(screen: &mut Screen, row: usize, args: fmt::Arguments<'_>) {
 
 fn ensure_address() {
     unsafe {
-        if ADDRESS_LEN == 0 {
+        if ADDRESS_LEN == 0 && !EDITING {
             let count = DEFAULT_ADDRESS.len().min(ADDRESS.len());
             ADDRESS[..count].copy_from_slice(&DEFAULT_ADDRESS[..count]);
             ADDRESS_LEN = count;
@@ -208,6 +214,10 @@ fn address_str() -> &'static str {
         ensure_address();
         core::str::from_utf8(&ADDRESS[..ADDRESS_LEN]).unwrap_or("")
     }
+}
+
+fn page_str() -> &'static str {
+    unsafe { core::str::from_utf8(&PAGE_BYTES[..PAGE_LEN]).unwrap_or("") }
 }
 
 fn draw_border(screen: &mut Screen, row: usize) {
@@ -351,6 +361,38 @@ fn compose_help() -> usize {
     }
 }
 
+fn compose_page() -> usize {
+    unsafe {
+        ensure_address();
+        SCREEN.clear();
+        draw_frame(&mut SCREEN, "LodaLiteWeb Browser", "Page");
+        write_row(&mut SCREEN, 3, format_args!("URL: {}", address_str()));
+        let top = 5usize;
+        let bottom = SCREEN.rows().saturating_sub(3);
+        let width = SCREEN.cols().saturating_sub(4);
+        let height = bottom.saturating_sub(top);
+        let text = page_str();
+        if text.is_empty() {
+            write_left(&mut SCREEN, top, 3, "No page loaded.");
+        } else {
+            let lines = Screen::line_count(text, width);
+            let max_scroll = lines.saturating_sub(height);
+            let scroll = PAGE_SCROLL.min(max_scroll);
+            PAGE_SCROLL = scroll;
+            SCREEN.write_wrapped_scrolled(2, top, width, height, text, scroll);
+        }
+        let mut right = TextSink::<64>::new();
+        let _ = write!(
+            right,
+            "Text mode   {} cols x {}",
+            SCREEN.cols(),
+            SCREEN.rows()
+        );
+        write_footer(&mut SCREEN, "Loaded", right.as_str());
+        flush_screen()
+    }
+}
+
 fn compose_quit() -> usize {
     unsafe {
         SCREEN.clear();
@@ -475,6 +517,7 @@ fn compose_screen() -> usize {
         BrowserMode::Startup => compose_startup(),
         BrowserMode::Viewer => compose_viewer(),
         BrowserMode::Help => compose_help(),
+        BrowserMode::Page => compose_page(),
         BrowserMode::Quit => compose_quit(),
     }
 }
@@ -927,11 +970,15 @@ fn dispatch(action: u32, arg0: u32, arg1: u32) -> usize {
         Some(Action::ScrollUp) => unsafe {
             if MODE == BrowserMode::Viewer {
                 SCROLL = SCROLL.saturating_sub(SCREEN.rows().saturating_sub(6));
+            } else if MODE == BrowserMode::Page {
+                PAGE_SCROLL = PAGE_SCROLL.saturating_sub(SCREEN.rows().saturating_sub(8));
             }
         },
         Some(Action::ScrollDown) => unsafe {
             if MODE == BrowserMode::Viewer {
                 SCROLL = SCROLL.saturating_add(SCREEN.rows().saturating_sub(6));
+            } else if MODE == BrowserMode::Page {
+                PAGE_SCROLL = PAGE_SCROLL.saturating_add(SCREEN.rows().saturating_sub(8));
             }
         },
         Some(Action::ShowHelp) => unsafe {
@@ -941,7 +988,7 @@ fn dispatch(action: u32, arg0: u32, arg1: u32) -> usize {
         Some(Action::EditAddress) => unsafe {
             MODE = BrowserMode::Startup;
             EDITING = true;
-            ensure_address();
+            ADDRESS_LEN = 0;
         },
         Some(Action::Quit) => unsafe {
             MODE = BrowserMode::Quit;
@@ -958,6 +1005,44 @@ fn dispatch(action: u32, arg0: u32, arg1: u32) -> usize {
             {
                 SCREEN.resize(arg0 as usize, arg1 as usize);
                 SCROLL = 0;
+            }
+        },
+        Some(Action::SetDisplayProfile) => unsafe {
+            if let Some(profile) = CONTRACT.display_profiles.get(arg0 as usize) {
+                SCREEN.resize(profile.cols, profile.rows);
+            }
+        },
+        Some(Action::Back) => unsafe {
+            if MODE == BrowserMode::Viewer {
+                SELECTED_VIEW = SELECTED_VIEW.saturating_sub(1);
+                SCROLL = 0;
+            } else {
+                MODE = BrowserMode::Startup;
+                EDITING = false;
+            }
+        },
+        Some(Action::Forward) => unsafe {
+            if MODE == BrowserMode::Viewer {
+                let count = SCENARIO.views.len().min(MAX_VIEWS);
+                if SELECTED_VIEW + 1 < count {
+                    SELECTED_VIEW += 1;
+                }
+                SCROLL = 0;
+            }
+        },
+        Some(Action::Refresh) => unsafe {
+            if MODE == BrowserMode::Viewer {
+                let _ = lod_run_all();
+                RUN_COMPLETE = true;
+            }
+        },
+        Some(Action::Cancel) => unsafe {
+            if EDITING {
+                EDITING = false;
+                ensure_address();
+            } else {
+                MODE = BrowserMode::Startup;
+                ensure_address();
             }
         },
         None => {}
@@ -1013,6 +1098,64 @@ pub extern "C" fn lod_editing() -> u32 {
             0
         }
     }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_address_input_ptr() -> *mut u8 {
+    unsafe { ADDRESS.as_mut_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_address_input_capacity() -> usize {
+    unsafe { ADDRESS.len() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_set_address(len: usize) -> usize {
+    unsafe {
+        ADDRESS_LEN = len.min(ADDRESS.len());
+        EDITING = false;
+    }
+    compose_screen()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_address_len() -> usize {
+    unsafe { ADDRESS_LEN }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_browser_mode() -> u32 {
+    unsafe {
+        match MODE {
+            BrowserMode::Startup => 0,
+            BrowserMode::Viewer => 1,
+            BrowserMode::Help => 2,
+            BrowserMode::Page => 3,
+            BrowserMode::Quit => 4,
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_page_input_ptr() -> *mut u8 {
+    unsafe { PAGE_BYTES.as_mut_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_page_input_capacity() -> usize {
+    PAGE_CAPACITY
+}
+
+#[no_mangle]
+pub extern "C" fn lod_set_page(len: usize) -> usize {
+    unsafe {
+        PAGE_LEN = len.min(PAGE_CAPACITY);
+        PAGE_SCROLL = 0;
+        MODE = BrowserMode::Page;
+        EDITING = false;
+    }
+    compose_screen()
 }
 
 #[no_mangle]

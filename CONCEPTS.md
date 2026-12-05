@@ -138,6 +138,10 @@ Current actions:
 | 10 | `quit` | enter the closed screen |
 | 11 | `startup` | return to startup |
 | 12 | `set_screen_size` | resize the character grid |
+| 13 | `back` | browser back |
+| 14 | `forward` | browser forward |
+| 15 | `refresh` | browser refresh |
+| 16 | `cancel` | cancel editing / return to startup |
 
 The args are declared:
 
@@ -157,10 +161,17 @@ The state machine currently models:
 Startup
 Viewer
 Help
+Page
 Quit
 ```
 
 The startup state is the default.
+
+The UI chrome is an icon navigation bar: Back, Forward, Refresh, Cancel,
+Address, Favorites, and Resolution. Resolution opens a menu of display profiles. The Address
+button clears the field for entry; Enter loads the typed URL through the host
+text proxy. The address button enters address-edit mode. Favorites
+opens a menu whose entries come from the Rust contract.
 
 ### Startup
 
@@ -204,6 +215,12 @@ S  scroll down
 3  10 Hz
 4  1 Hz
 ```
+
+### Page
+
+Favorites load through the local page-text proxy. The fetched text is written
+into Rust page memory; the machine switches to Page mode and owns the viewport,
+scroll position, URL display, and frame.
 
 ### Help
 
@@ -371,7 +388,9 @@ manual.txt    full generated contract and policy manual
 report.md     generated report with view text and timing
 ```
 
-The browser exposes them through manifest-generated download controls.
+The machine emits these outputs. The current browser UI exposes only the
+manifest-generated navigation bar; a host or future UI can add download
+controls without changing the machine.
 
 ---
 
@@ -381,11 +400,11 @@ The JS hypervisor currently owns:
 
 - loading and instantiating Wasm
 - reading manifest/help/manual/screen/report bytes
-- building DOM controls from the manifest
+- building the browser nav bar, favorites menu, and resolution selector from the manifest
+- fetching favorite URLs through the local text proxy
 - mapping keys and text input to actions
 - painting one `<pre>`
-- downloading artifacts
-- boot/error status display
+- boot/error display
 
 Rust owns:
 
@@ -431,9 +450,9 @@ Browser viewer:          6/6 exact
 Browser help:            generated and rendered
 Browser edit address:    working
 Browser quit/restart:    working
-ABI:                     9
-Wasm size:               ~97 KiB
-Guest memory:            ~1.13 MiB
+ABI:                     14
+Wasm size:               ~140 KiB
+Guest memory:            ~1.25 MiB
 ```
 
 ---

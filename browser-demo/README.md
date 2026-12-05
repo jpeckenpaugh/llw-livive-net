@@ -12,6 +12,7 @@ Browser tab
           configurable logical clock
           character-cell screen layout
           scroll and navigation
+          browser favorites and page mode
           Markdown report
 ```
 
@@ -44,12 +45,16 @@ PORT=8080 ./build.sh
 
 - Instantiates the Rust Wasm guest
 - Reads the Rust-emitted UI manifest
-- Builds buttons, rate selector, and download controls from the manifest
+- Builds the icon navigation bar and resolution selector from the manifest
 - Asks Rust to render the startup browser screen
 - Starts at 100×36 by default; screen size is configurable at runtime
 - Sends semantic actions to Rust
 - Paints the returned screen text into one `<pre>`
-- Downloads the manifest-named `screen.txt` or `report.md`
+- Loads favorite URLs through the local `/page` text proxy
+- Writes fetched page text into Rust page memory
+
+The page is centered and sized to the screen content. It contains only the
+navigation bar and the machine-rendered screen.
 
 JS does not compose cards, metrics, or view layout. It loads Wasm, reads the
 manifest, forwards actions, and paints the screen.
@@ -60,6 +65,7 @@ manifest, forwards actions, and paints the screen.
 Startup  default browser shell
 Viewer   six text snapshots and timing
 Help     generated keyboard help
+Page     fetched text page
 Quit     closed screen; Enter restarts
 ```
 
@@ -92,9 +98,52 @@ S  scroll down
 4  1 Hz
 ```
 
-Downloads are generated as buttons from the manifest.
+The navigation bar contains icon buttons:
 
-The same actions are available as buttons above the screen.
+```text
+←  Back
+→  Forward
+↻  Refresh
+✕  Cancel / return to startup
+⌖  Address / edit address
+★  Favorites menu
+▦  Resolution menu
+```
+
+## Display profiles
+
+The Rust contract emits display profiles and the browser builds a resolution
+selector from them:
+
+```text
+phone-portrait     40 x 66   portrait
+phone-landscape    72 x 30   landscape
+tablet-portrait    64 x 48   portrait
+tablet-landscape   96 x 32   landscape
+desktop            100 x 36  landscape
+desktop-wide       140 x 44  landscape
+```
+
+The `▦` Resolution menu lists the display profiles and applies the selected
+profile to the current mode and content.
+
+## Favorites
+
+The Rust contract emits:
+
+```text
+favorite|cp.livive.net/login|https://cp.livive.net/login
+favorite|lexd.livive.net|https://lexd.livive.net/
+favorite|mo-lab.livive.net|https://mo-lab.livive.net/
+```
+
+Clicking `Favorites` opens the manifest-generated menu. Selecting a favorite:
+
+1. writes the URL into Rust address memory
+2. shows a loading page
+3. fetches text through `serve.py` at `/page?url=...`
+4. writes the page text into Rust page memory
+5. switches the machine to `Page` mode
 
 ## Rust Wasm exports
 
@@ -110,6 +159,8 @@ lod_action
 lod_action2
 lod_set_screen_size
 lod_text_input / lod_text_backspace / lod_editing
+lod_address_input_ptr / lod_address_input_capacity / lod_set_address
+lod_page_input_ptr / lod_page_input_capacity / lod_set_page
 
 lod_screen_render
 lod_screen_ptr / lod_screen_len
@@ -144,12 +195,30 @@ Example:
 
 ```text
 schema|contract|1
-abi|9
+abi|14
 title|LodaLiteWeb — browser TTY
 subtitle|JS hypervisor + Rust no_std text screen
 screen|100|36
-screen_bounds|40|160|12|60
+screen_bounds|40|240|12|80
+display_action|17
+open_action|7
+display|phone-portrait|Phone portrait|40|66|portrait
+display|phone-landscape|Phone landscape|72|30|landscape
+display|tablet-portrait|Tablet portrait|64|48|portrait
+display|tablet-landscape|Tablet landscape|96|32|landscape
+display|desktop|Desktop|100|36|landscape
+display|desktop-wide|Desktop wide|140|44|landscape
 browser|startup|about:start
+nav|←|button|13|Back|
+nav|→|button|14|Forward|
+nav|↻|button|15|Refresh|
+nav|✕|button|16|Cancel|
+nav|⌖|button|9|Address|
+nav|★|menu|0|Favorites|favorites
+nav|▦|menu|0|Resolution|display
+favorite|cp.livive.net/login|https://cp.livive.net/login
+favorite|lexd.livive.net|https://lexd.livive.net/
+favorite|mo-lab.livive.net|https://mo-lab.livive.net/
 rate_action|2
 rate|1000|1000 Hz|1
 rate|60|60 Hz|2
@@ -176,6 +245,11 @@ action|9|Edit address|e|button|secondary
 action|10|Quit|q|button|secondary
 action|11|Startup|Esc|button|secondary
 action|12|Screen size||hidden|secondary
+action|13|Back||hidden|secondary
+action|14|Forward||hidden|secondary
+action|15|Refresh||hidden|secondary
+action|16|Cancel||hidden|secondary
+action|17|Display profile||hidden|secondary
 arg|2|hz|rate|required|rates
 arg|12|cols|u32|required|40..160
 arg|12|rows|u32|required|12..60
@@ -273,7 +347,7 @@ timing metadata changes.
 browser-demo/
 ├── index.html         controls + one text screen
 ├── hypervisor.js      Wasm load, action forwarding, screen paint, downloads
-├── serve.py           local static server
+├── serve.py           static server + favorite-page text proxy
 ├── build.sh           build + serve
 ├── lodalite.wasm      generated Wasm guest (ignored by git)
 └── styles.css
@@ -282,7 +356,8 @@ browser-demo/
 ## Notes
 
 - The startup screen is the default view at 100×36.
-- Screen size is configurable via the hidden `set_screen_size` action and `lod_set_screen_size`.
+- The browser chrome is a manifest-generated icon nav bar with Back, Forward, Refresh, Cancel, Address, Favorites, and a Resolution menu.
+- Screen size is configurable via display profiles or the hidden `set_screen_size` action / `lod_set_screen_size`.
 - The six generated views match the committed goldens exactly.
 - Goldens are embedded into the Wasm guest at build time.
 - The screen is composed in `no_std` Rust into a fixed character grid.

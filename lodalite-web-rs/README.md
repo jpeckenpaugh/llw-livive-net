@@ -46,6 +46,9 @@ The contract declares:
 - outputs
 - states
 - execution policy
+- browser navigation bar
+- favorites
+- display profiles
 
 It also generates:
 
