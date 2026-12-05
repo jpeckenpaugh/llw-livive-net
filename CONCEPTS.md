@@ -450,9 +450,9 @@ Browser viewer:          6/6 exact
 Browser help:            generated and rendered
 Browser edit address:    working
 Browser quit/restart:    working
-ABI:                     14
-Wasm size:               ~140 KiB
-Guest memory:            ~1.25 MiB
+ABI:                     15
+Wasm size:               ~278 KiB
+Guest memory:            ~1.56 MiB
 ```
 
 ---

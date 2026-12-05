@@ -487,6 +487,8 @@ The default screen is now a text browser shell, not the help path.
 - browser nav bar: icon buttons for Back, Forward, Refresh, Cancel, Address,
   Favorites
 - display profiles: phone/tablet portrait and landscape, desktop, desktop-wide
+- telemetry buffers: metadata, event log, console, network, storage, heap,
+  GC, engine lifecycle
 - favorites: cp.livive.net/login, lexd.livive.net, mo-lab.livive.net
 - fetched favorite pages display in Rust Page mode
 - Enter opens the existing scenario viewer
@@ -500,7 +502,7 @@ The default screen is now a text browser shell, not the help path.
 The startup shell renders its own borders, title bar, logo, address, action
 hints, and footer at every screen render.
 
-Current ABI: `14`.
+Current ABI: `15`.
 
 
 

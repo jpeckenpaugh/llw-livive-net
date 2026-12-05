@@ -162,6 +162,20 @@ lod_text_input / lod_text_backspace / lod_editing
 lod_address_input_ptr / lod_address_input_capacity / lod_set_address
 lod_page_input_ptr / lod_page_input_capacity / lod_set_page
 
+lod_meta_render / lod_meta_ptr / lod_meta_len
+lod_event_render / lod_event_ptr / lod_event_len / lod_event_dropped
+lod_console_render / lod_console_ptr / lod_console_len / lod_console_dropped
+lod_console_input_ptr / lod_console_input_capacity / lod_console_add
+lod_network_render / lod_network_ptr / lod_network_len / lod_network_dropped
+lod_network_begin / lod_network_end
+lod_storage_render / lod_storage_ptr / lod_storage_len
+lod_storage_input_ptr / lod_storage_input_capacity / lod_storage_set
+lod_storage_get / lod_storage_delete / lod_storage_clear_session
+lod_heap_render / lod_heap_ptr / lod_heap_len
+lod_heap_capacity / lod_heap_used / lod_heap_oom_count
+lod_gc_render / lod_gc_ptr / lod_gc_len / lod_gc_begin / lod_gc_step
+lod_engine_render / lod_engine_ptr / lod_engine_len / lod_engine_event
+
 lod_screen_render
 lod_screen_ptr / lod_screen_len
 lod_screen_rows / lod_screen_cols
@@ -185,6 +199,36 @@ lod_phase / lod_transitions / lod_user_id / lod_job_id / lod_detail_job_id
 lod_abi_version
 ```
 
+## Telemetry buffers
+
+The machine now exposes:
+
+```text
+metadata
+event log
+console log
+network log
+storage
+heap
+GC
+engine lifecycle
+```
+
+They are fixed-capacity, allocation-free, and separate from the display. The
+manifest announces their capacities with `buffer|...` lines.
+
+Inspect all buffers from the browser console:
+
+```js
+window.lodaTelemetry()
+```
+
+It returns:
+
+```text
+meta, events, console, network, storage, heap, gc, engine
+```
+
 ## UI manifest
 
 Rust emits the manifest from `lodalite-web-rs/src/contract.rs`. The JS
@@ -195,7 +239,7 @@ Example:
 
 ```text
 schema|contract|1
-abi|14
+abi|15
 title|LodaLiteWeb — browser TTY
 subtitle|JS hypervisor + Rust no_std text screen
 screen|100|36

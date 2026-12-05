@@ -112,6 +112,10 @@ async function loadUrl(url) {
     );
     wasmExports.lod_set_address(urlLength);
 
+    const startTick = Number(wasmExports.lod_clock_tick());
+    const requestId = Number(wasmExports.lod_network_begin(0, BigInt(startTick)));
+    wasmExports.lod_set_loading(1);
+
     const loading = `Loading ${url}...`;
     const loadingLength = writeWasmBytes(
       () => wasmExports.lod_page_input_ptr(),
@@ -127,10 +131,22 @@ async function loadUrl(url) {
       () => wasmExports.lod_page_input_capacity(),
       text,
     );
+    const endTick = Number(wasmExports.lod_clock_tick());
+    wasmExports.lod_set_loading(0);
+    wasmExports.lod_network_end(requestId, response.status, pageLength, BigInt(startTick), BigInt(endTick));
     setScreenFromWasm(Number(wasmExports.lod_set_page(pageLength)));
   } catch (error) {
     console.error(error);
-    screenEl.textContent = String(error?.stack || error);
+    wasmExports.lod_set_loading(0);
+    setScreenFromWasm(Number(wasmExports.lod_set_page(0)));
+    const message = String(error?.stack || error);
+    const length = writeWasmBytes(
+      () => wasmExports.lod_console_input_ptr(),
+      () => wasmExports.lod_console_input_capacity(),
+      message,
+    );
+    wasmExports.lod_console_add(6, length);
+    screenEl.textContent = message;
   }
 }
 
@@ -281,6 +297,24 @@ document.addEventListener("keydown", (event) => {
 });
 
 document.addEventListener("click", closeMenus);
+
+window.lodaTelemetry = () => {
+  if (!wasmExports) return null;
+  const read = (render, ptr, len) => {
+    render();
+    return readString(ptr(), len());
+  };
+  return {
+    meta: read(wasmExports.lod_meta_render, wasmExports.lod_meta_ptr, wasmExports.lod_meta_len),
+    events: read(wasmExports.lod_event_render, wasmExports.lod_event_ptr, wasmExports.lod_event_len),
+    console: read(wasmExports.lod_console_render, wasmExports.lod_console_ptr, wasmExports.lod_console_len),
+    network: read(wasmExports.lod_network_render, wasmExports.lod_network_ptr, wasmExports.lod_network_len),
+    storage: read(wasmExports.lod_storage_render, wasmExports.lod_storage_ptr, wasmExports.lod_storage_len),
+    heap: read(wasmExports.lod_heap_render, wasmExports.lod_heap_ptr, wasmExports.lod_heap_len),
+    gc: read(wasmExports.lod_gc_render, wasmExports.lod_gc_ptr, wasmExports.lod_gc_len),
+    engine: read(wasmExports.lod_engine_render, wasmExports.lod_engine_ptr, wasmExports.lod_engine_len),
+  };
+};
 
 window.lodaResize = (cols, rows) => {
   if (!wasmExports) return null;

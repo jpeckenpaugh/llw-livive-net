@@ -2,8 +2,32 @@
 
 **Document:** Statement of Work for the V8-shaped browser appliance  
 **Baseline:** `v0.0.1+a` (`1fbfc53`)  
-**Status:** planned; work packages 1–5 not yet implemented  
+**Status:** work packages 1–5 implemented in the `no_std` core and Wasm ABI; engine oracle selection deferred  
 **Scope owner:** LodaLiteWeb
+
+---
+
+## Implementation status
+
+| Work package | Status | Evidence |
+|---|---|---|
+| WP1 metadata/event/console/network | Implemented | `telemetry.rs`, ABI exports, event/network logging in the browser |
+| WP2 storage | Implemented | `storage.rs`, storage ABI, set/get/delete/clear-session |
+| WP3 heap | Implemented | `heap.rs`, region accounting, page allocation, OOM counters |
+| WP4 GC | Implemented | `gc.rs`, GC phases, `lod_gc_begin` / `lod_gc_step` |
+| WP5 engine lifecycle | Implemented | `engine.rs`, lifecycle events, `lod_engine_event` |
+
+Current ABI: `15`.
+
+Current browser artifacts:
+
+```text
+screen.txt, help.txt, manual.txt, report.md
+metadata, event log, console log, network log,
+storage, heap, GC, engine lifecycle
+```
+
+The ECMAScript engine/oracle is still deferred.
 
 ---
 
@@ -61,11 +85,11 @@ dont_take_no.md                    design principles and seams
 ### Measured state
 
 ```text
-ABI                       14
+ABI                       15
 Rust core tests           8
 snapshot tests            2
-Wasm size                 ~140 KiB
-guest memory              ~1.25 MiB
+Wasm size                 ~278 KiB
+guest memory              ~1.56 MiB
 display profiles          phone, tablet, desktop, desktop-wide
 browser output            screen.txt, help.txt, manual.txt, report.md
 ```

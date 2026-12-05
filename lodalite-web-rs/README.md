@@ -18,8 +18,13 @@ src/policy.rs     execution modes, pacing, token bucket, deadlines,
 src/render.rs     six view text renderers
 src/scenario.rs   static cp.livive.net fixture
 src/screen.rs     configurable character-cell screen
-src/text.rs       fixed-buffer UTF-8 sink and money formatting
+src/text.rs       fixed-buffer UTF-8 sink, fixed text, money formatting
 src/time.rs       timebase and logical clock
+src/telemetry.rs  metadata, event log, console log, network log
+src/storage.rs    origin-scoped storage state machines
+src/heap.rs       fixed abstract heap regions
+src/gc.rs         deterministic GC state machine
+src/engine.rs     V8-shaped engine lifecycle
 src/bin/play.rs   std host harness
 ```
 

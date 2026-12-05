@@ -14,9 +14,11 @@ use core::fmt::{self, Write};
 use core::panic::PanicInfo;
 
 use lodalite_web::{
-    write_help, write_manifest, write_manual, Action, Clock, Event, Machine, Phase, Provenance,
-    Role, Screen, State, TextSink, Timebase, CONTRACT, MAX_SCREEN_COLS, MAX_SCREEN_ROWS,
-    MIN_SCREEN_COLS, MIN_SCREEN_ROWS, SCENARIO,
+    write_help, write_manifest, write_manual, write_metadata, Action, Clock, ConsoleLevel,
+    ConsoleLog, Engine, EngineEvent, Event, EventKind, EventLog, GcState, Heap, HeapRegion,
+    Machine, Metadata, NetworkLog, Phase, Provenance, Role, Screen, State, Storage, StorageKind,
+    TextSink, Timebase, CONTRACT, MAX_SCREEN_COLS, MAX_SCREEN_ROWS, MIN_SCREEN_COLS,
+    MIN_SCREEN_ROWS, SCENARIO,
 };
 
 const PROVENANCE: Provenance = Provenance {
@@ -45,9 +47,24 @@ const OUTPUT_CAPACITY: usize = 16_384;
 const REPORT_CAPACITY: usize = 32_768;
 const MAX_VIEWS: usize = 16;
 const SCREEN_TEXT_CAPACITY: usize = 32_768;
-const MANIFEST_CAPACITY: usize = 2048;
+const MANIFEST_CAPACITY: usize = 4096;
 const MANUAL_CAPACITY: usize = 8192;
 const HELP_CAPACITY: usize = 4096;
+const META_CAPACITY: usize = 4096;
+const EVENT_TEXT_CAPACITY: usize = 32_768;
+const CONSOLE_TEXT_CAPACITY: usize = 32_768;
+const NETWORK_TEXT_CAPACITY: usize = 65_536;
+const STORAGE_TEXT_CAPACITY: usize = 32_768;
+const HEAP_TEXT_CAPACITY: usize = 1024;
+const GC_TEXT_CAPACITY: usize = 512;
+const ENGINE_TEXT_CAPACITY: usize = 512;
+const CONSOLE_INPUT_CAPACITY: usize = 256;
+const STORAGE_INPUT_CAPACITY: usize = 512;
+const STORAGE_RESULT_CAPACITY: usize = 512;
+const EVENT_CAPACITY: usize = 256;
+const CONSOLE_CAPACITY: usize = 128;
+const NETWORK_CAPACITY: usize = 128;
+const STORAGE_CAPACITY: usize = 128;
 
 static mut MACHINE: Option<Machine<'static>> = None;
 static mut OUTPUT: TextSink<OUTPUT_CAPACITY> = TextSink::new();
@@ -61,6 +78,27 @@ static mut SCREEN_TEXT: TextSink<SCREEN_TEXT_CAPACITY> = TextSink::new();
 static mut MANIFEST_TEXT: TextSink<MANIFEST_CAPACITY> = TextSink::new();
 static mut MANUAL_TEXT: TextSink<MANUAL_CAPACITY> = TextSink::new();
 static mut HELP_TEXT: TextSink<HELP_CAPACITY> = TextSink::new();
+static mut META_TEXT: TextSink<META_CAPACITY> = TextSink::new();
+static mut EVENT_TEXT: TextSink<EVENT_TEXT_CAPACITY> = TextSink::new();
+static mut CONSOLE_TEXT: TextSink<CONSOLE_TEXT_CAPACITY> = TextSink::new();
+static mut NETWORK_TEXT: TextSink<NETWORK_TEXT_CAPACITY> = TextSink::new();
+static mut STORAGE_TEXT: TextSink<STORAGE_TEXT_CAPACITY> = TextSink::new();
+static mut HEAP_TEXT: TextSink<HEAP_TEXT_CAPACITY> = TextSink::new();
+static mut GC_TEXT: TextSink<GC_TEXT_CAPACITY> = TextSink::new();
+static mut ENGINE_TEXT: TextSink<ENGINE_TEXT_CAPACITY> = TextSink::new();
+static mut CONSOLE_INPUT: [u8; CONSOLE_INPUT_CAPACITY] = [0; CONSOLE_INPUT_CAPACITY];
+static mut STORAGE_INPUT: [u8; STORAGE_INPUT_CAPACITY] = [0; STORAGE_INPUT_CAPACITY];
+static mut STORAGE_RESULT: TextSink<STORAGE_RESULT_CAPACITY> = TextSink::new();
+
+static mut EVENT_LOG: EventLog<EVENT_CAPACITY> = EventLog::new();
+static mut CONSOLE_LOG: ConsoleLog<CONSOLE_CAPACITY> = ConsoleLog::new();
+static mut NETWORK_LOG: NetworkLog<NETWORK_CAPACITY> = NetworkLog::new();
+static mut STORAGE: Storage<STORAGE_CAPACITY> = Storage::new();
+static mut HEAP: Heap = Heap::new(256 * 1024, 1024 * 1024, 256 * 1024, 128 * 1024, 256 * 1024);
+static mut GC: GcState = GcState::new();
+static mut ENGINE: Engine = Engine::new();
+static mut PAGE_ALLOC: u64 = 0;
+static mut LOADING: bool = false;
 static mut SELECTED_VIEW: usize = 0;
 static mut SCROLL: usize = 0;
 static mut RUN_COMPLETE: bool = false;
@@ -512,6 +550,107 @@ fn flush_screen() -> usize {
     }
 }
 
+fn mode_name() -> &'static str {
+    unsafe {
+        match MODE {
+            BrowserMode::Startup => "startup",
+            BrowserMode::Viewer => "viewer",
+            BrowserMode::Help => "help",
+            BrowserMode::Page => "page",
+            BrowserMode::Quit => "quit",
+        }
+    }
+}
+
+fn render_meta() -> usize {
+    unsafe {
+        META_TEXT.clear();
+        let metadata = Metadata {
+            mode: mode_name(),
+            url: address_str(),
+            title: "LodaLiteWeb Browser",
+            loading: LOADING,
+            history_index: 0,
+            history_len: 1,
+            cols: SCREEN.cols(),
+            rows: SCREEN.rows(),
+            scroll: if MODE == BrowserMode::Page {
+                PAGE_SCROLL
+            } else {
+                SCROLL
+            },
+            focus: "none",
+            ready_state: if LOADING { "loading" } else { "complete" },
+            pending_requests: 0,
+            completed_requests: NETWORK_LOG.len() as u32,
+            failed_requests: 0,
+            timebase_hz: TIMEBASE.ticks_per_second,
+            tick: CLOCK.tick,
+            engine_state: ENGINE.state.as_str(),
+            heap_used: HEAP.total_used(),
+            gc_phase: GC.phase.as_str(),
+        };
+        let _ = write_metadata(&mut META_TEXT, &metadata);
+        META_TEXT.len()
+    }
+}
+
+fn render_event_log() -> usize {
+    unsafe {
+        EVENT_TEXT.clear();
+        let _ = EVENT_LOG.write_text(&mut EVENT_TEXT);
+        EVENT_TEXT.len()
+    }
+}
+
+fn render_console_log() -> usize {
+    unsafe {
+        CONSOLE_TEXT.clear();
+        let _ = CONSOLE_LOG.write_text(&mut CONSOLE_TEXT);
+        CONSOLE_TEXT.len()
+    }
+}
+
+fn render_network_log() -> usize {
+    unsafe {
+        NETWORK_TEXT.clear();
+        let _ = NETWORK_LOG.write_text(&mut NETWORK_TEXT);
+        NETWORK_TEXT.len()
+    }
+}
+
+fn render_storage() -> usize {
+    unsafe {
+        STORAGE_TEXT.clear();
+        let _ = STORAGE.write_text(&mut STORAGE_TEXT, CLOCK.tick);
+        STORAGE_TEXT.len()
+    }
+}
+
+fn render_heap() -> usize {
+    unsafe {
+        HEAP_TEXT.clear();
+        let _ = HEAP.write_text(&mut HEAP_TEXT);
+        HEAP_TEXT.len()
+    }
+}
+
+fn render_gc() -> usize {
+    unsafe {
+        GC_TEXT.clear();
+        let _ = GC.write_text(&mut GC_TEXT);
+        GC_TEXT.len()
+    }
+}
+
+fn render_engine() -> usize {
+    unsafe {
+        ENGINE_TEXT.clear();
+        let _ = ENGINE.write_text(&mut ENGINE_TEXT);
+        ENGINE_TEXT.len()
+    }
+}
+
 fn compose_screen() -> usize {
     match unsafe { MODE } {
         BrowserMode::Startup => compose_startup(),
@@ -551,6 +690,30 @@ fn build_manifest() -> usize {
     unsafe {
         MANIFEST_TEXT.clear();
         let _ = write_manifest(&mut MANIFEST_TEXT, &PROVENANCE);
+        let _ = writeln!(MANIFEST_TEXT, "buffer|meta|{}", META_CAPACITY);
+        let _ = writeln!(
+            MANIFEST_TEXT,
+            "buffer|event|{}|{}",
+            EVENT_CAPACITY, EVENT_TEXT_CAPACITY
+        );
+        let _ = writeln!(
+            MANIFEST_TEXT,
+            "buffer|console|{}|{}",
+            CONSOLE_CAPACITY, CONSOLE_TEXT_CAPACITY
+        );
+        let _ = writeln!(
+            MANIFEST_TEXT,
+            "buffer|network|{}|{}",
+            NETWORK_CAPACITY, NETWORK_TEXT_CAPACITY
+        );
+        let _ = writeln!(
+            MANIFEST_TEXT,
+            "buffer|storage|{}|{}",
+            STORAGE_CAPACITY, STORAGE_TEXT_CAPACITY
+        );
+        let _ = writeln!(MANIFEST_TEXT, "buffer|heap|5|{}", HEAP.total_capacity());
+        let _ = writeln!(MANIFEST_TEXT, "buffer|gc|{}", GC_TEXT_CAPACITY);
+        let _ = writeln!(MANIFEST_TEXT, "buffer|engine|{}", ENGINE_TEXT_CAPACITY);
         MANIFEST_TEXT.len()
     }
 }
@@ -1115,6 +1278,13 @@ pub extern "C" fn lod_set_address(len: usize) -> usize {
     unsafe {
         ADDRESS_LEN = len.min(ADDRESS.len());
         EDITING = false;
+        EVENT_LOG.push(
+            CLOCK.tick,
+            EventKind::NavigationStart,
+            "browser",
+            0,
+            ADDRESS_LEN as u32,
+        );
     }
     compose_screen()
 }
@@ -1150,12 +1320,400 @@ pub extern "C" fn lod_page_input_capacity() -> usize {
 #[no_mangle]
 pub extern "C" fn lod_set_page(len: usize) -> usize {
     unsafe {
-        PAGE_LEN = len.min(PAGE_CAPACITY);
+        let len = len.min(PAGE_CAPACITY);
+        if PAGE_ALLOC > 0 {
+            HEAP.free(HeapRegion::External, PAGE_ALLOC);
+        }
+        PAGE_ALLOC = len as u64;
+        if len > 0 && !HEAP.alloc(HeapRegion::External, PAGE_ALLOC) {
+            CONSOLE_LOG.push(
+                CLOCK.tick,
+                ConsoleLevel::Error,
+                "heap",
+                "page allocation exceeded external heap",
+            );
+            EVENT_LOG.push(CLOCK.tick, EventKind::ScriptError, "heap", 0, len as u32);
+        }
+        PAGE_LEN = len;
         PAGE_SCROLL = 0;
         MODE = BrowserMode::Page;
         EDITING = false;
+        LOADING = false;
+        EVENT_LOG.push(
+            CLOCK.tick,
+            EventKind::NavigationComplete,
+            "browser",
+            0,
+            len as u32,
+        );
     }
     compose_screen()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_meta_render() -> usize {
+    render_meta()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_meta_ptr() -> *const u8 {
+    unsafe { META_TEXT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_meta_len() -> usize {
+    render_meta()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_event_render() -> usize {
+    render_event_log()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_event_ptr() -> *const u8 {
+    unsafe { EVENT_TEXT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_event_len() -> usize {
+    render_event_log()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_event_dropped() -> u32 {
+    unsafe { EVENT_LOG.dropped() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_console_render() -> usize {
+    render_console_log()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_console_ptr() -> *const u8 {
+    unsafe { CONSOLE_TEXT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_console_len() -> usize {
+    render_console_log()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_console_dropped() -> u32 {
+    unsafe { CONSOLE_LOG.dropped() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_console_input_ptr() -> *mut u8 {
+    unsafe { CONSOLE_INPUT.as_mut_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_console_input_capacity() -> usize {
+    CONSOLE_INPUT_CAPACITY
+}
+
+#[no_mangle]
+pub extern "C" fn lod_console_add(level: u32, len: usize) -> usize {
+    unsafe {
+        let len = len.min(CONSOLE_INPUT_CAPACITY);
+        let message = core::str::from_utf8(&CONSOLE_INPUT[..len]).unwrap_or("");
+        let level = match level {
+            0 => ConsoleLevel::Debug,
+            1 => ConsoleLevel::Info,
+            3 => ConsoleLevel::Warn,
+            4 => ConsoleLevel::Error,
+            5 => ConsoleLevel::Assert,
+            6 => ConsoleLevel::Uncaught,
+            _ => ConsoleLevel::Log,
+        };
+        CONSOLE_LOG.push(CLOCK.tick, level, "host", message);
+        render_console_log()
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_network_begin(method: u32, start_tick: u64) -> u32 {
+    unsafe {
+        let id = NETWORK_LOG.begin();
+        EVENT_LOG.push(start_tick, EventKind::RequestStart, "network", id, method);
+        id
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_network_end(id: u32, status: u16, bytes: u32, end_tick: u64) -> usize {
+    unsafe {
+        let method = "GET";
+        let url = address_str();
+        NETWORK_LOG.push(id, method, url, status, bytes, CLOCK.tick, end_tick, "");
+        EVENT_LOG.push(
+            end_tick,
+            EventKind::RequestEnd,
+            "network",
+            id,
+            status as u32,
+        );
+        render_network_log()
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_network_render() -> usize {
+    render_network_log()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_network_ptr() -> *const u8 {
+    unsafe { NETWORK_TEXT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_network_len() -> usize {
+    render_network_log()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_network_dropped() -> u32 {
+    unsafe { NETWORK_LOG.dropped() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_input_ptr() -> *mut u8 {
+    unsafe { STORAGE_INPUT.as_mut_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_input_capacity() -> usize {
+    STORAGE_INPUT_CAPACITY
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_result_ptr() -> *const u8 {
+    unsafe { STORAGE_RESULT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_result_len() -> usize {
+    unsafe { STORAGE_RESULT.len() }
+}
+
+fn storage_kind(kind: u32) -> StorageKind {
+    match kind {
+        0 => StorageKind::Cookie,
+        1 => StorageKind::Local,
+        2 => StorageKind::Session,
+        _ => StorageKind::Cache,
+    }
+}
+
+fn storage_parts(len: usize) -> (&'static str, &'static str, &'static str) {
+    unsafe {
+        let len = len.min(STORAGE_INPUT_CAPACITY);
+        let bytes = &STORAGE_INPUT[..len];
+        let mut parts = bytes.split(|byte| *byte == 0);
+        let origin = core::str::from_utf8(parts.next().unwrap_or(&[])).unwrap_or("");
+        let key = core::str::from_utf8(parts.next().unwrap_or(&[])).unwrap_or("");
+        let value = core::str::from_utf8(parts.next().unwrap_or(&[])).unwrap_or("");
+        (origin, key, value)
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_set(kind: u32, expires_tick: u64, len: usize) -> usize {
+    unsafe {
+        let (origin, key, value) = storage_parts(len);
+        let ok = STORAGE.set(
+            origin,
+            storage_kind(kind),
+            key,
+            value,
+            CLOCK.tick,
+            if expires_tick == 0 {
+                None
+            } else {
+                Some(expires_tick)
+            },
+        );
+        EVENT_LOG.push(
+            CLOCK.tick,
+            EventKind::StorageWrite,
+            "storage",
+            0,
+            if ok { 1 } else { 0 },
+        );
+        render_storage()
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_get(kind: u32, len: usize) -> usize {
+    unsafe {
+        let (origin, key, _) = storage_parts(len);
+        let value = STORAGE
+            .get(origin, storage_kind(kind), key, CLOCK.tick)
+            .unwrap_or("");
+        STORAGE_RESULT.clear();
+        let _ = STORAGE_RESULT.write_str(value);
+        STORAGE_RESULT.len()
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_delete(kind: u32, len: usize) -> u32 {
+    unsafe {
+        let (origin, key, _) = storage_parts(len);
+        if STORAGE.delete(origin, storage_kind(kind), key) {
+            EVENT_LOG.push(CLOCK.tick, EventKind::StorageVisible, "storage", 0, 1);
+            1
+        } else {
+            0
+        }
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_clear_session() {
+    unsafe {
+        STORAGE.clear_session();
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_render() -> usize {
+    render_storage()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_ptr() -> *const u8 {
+    unsafe { STORAGE_TEXT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_len() -> usize {
+    render_storage()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_storage_count() -> u32 {
+    unsafe { STORAGE.len() as u32 }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_heap_render() -> usize {
+    render_heap()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_heap_ptr() -> *const u8 {
+    unsafe { HEAP_TEXT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_heap_len() -> usize {
+    render_heap()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_heap_capacity() -> u64 {
+    unsafe { HEAP.total_capacity() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_heap_used() -> u64 {
+    unsafe { HEAP.total_used() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_heap_oom_count() -> u32 {
+    unsafe { HEAP.oom_count() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_gc_render() -> usize {
+    render_gc()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_gc_ptr() -> *const u8 {
+    unsafe { GC_TEXT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_gc_len() -> usize {
+    render_gc()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_engine_render() -> usize {
+    render_engine()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_engine_ptr() -> *const u8 {
+    unsafe { ENGINE_TEXT.as_str().as_ptr() }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_engine_len() -> usize {
+    render_engine()
+}
+
+#[no_mangle]
+pub extern "C" fn lod_engine_event(event: u32) -> u32 {
+    unsafe {
+        let event = match event {
+            0 => EngineEvent::CompileScript,
+            1 => EngineEvent::RunScript,
+            2 => EngineEvent::CallFunction,
+            3 => EngineEvent::EnqueueTask,
+            4 => EngineEvent::DrainMicrotasks,
+            5 => EngineEvent::Optimize,
+            6 => EngineEvent::Deopt,
+            7 => EngineEvent::RequestGc,
+            8 => EngineEvent::Exception,
+            _ => EngineEvent::Terminate,
+        };
+        let state = ENGINE.apply(event);
+        EVENT_LOG.push(
+            CLOCK.tick,
+            EventKind::EngineTransition,
+            "engine",
+            0,
+            state as u32,
+        );
+        state as u32
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_gc_begin() -> u32 {
+    unsafe {
+        GC.begin(HEAP.total_used());
+        EVENT_LOG.push(CLOCK.tick, EventKind::GcStart, "gc", 0, GC.cycle);
+        GC.phase as u32
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_gc_step() -> u32 {
+    unsafe {
+        let phase = GC.advance();
+        if phase == lodalite_web::GcPhase::Idle {
+            GC.finish(HEAP.total_used());
+            EVENT_LOG.push(CLOCK.tick, EventKind::GcEnd, "gc", 0, GC.cycle);
+        }
+        phase as u32
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn lod_set_loading(flag: u32) {
+    unsafe {
+        LOADING = flag != 0;
+    }
 }
 
 #[no_mangle]

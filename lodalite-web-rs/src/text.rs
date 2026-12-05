@@ -97,3 +97,51 @@ fn write_grouped(out: &mut impl fmt::Write, value: u64) -> fmt::Result {
     }
     Ok(())
 }
+
+/// Fixed-capacity UTF-8 string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FixedText<const N: usize> {
+    buf: [u8; N],
+    len: usize,
+}
+
+impl<const N: usize> FixedText<N> {
+    /// Create an empty fixed text.
+    pub const fn new() -> Self {
+        Self {
+            buf: [0; N],
+            len: 0,
+        }
+    }
+
+    /// Replace contents, truncating at a UTF-8 boundary.
+    pub fn set(&mut self, value: &str) {
+        let mut end = value.len().min(N);
+        while end > 0 && !value.is_char_boundary(end) {
+            end -= 1;
+        }
+        self.buf[..end].copy_from_slice(&value.as_bytes()[..end]);
+        self.len = end;
+    }
+
+    /// Clear the value.
+    pub fn clear(&mut self) {
+        self.len = 0;
+    }
+
+    /// Borrow as a string.
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(&self.buf[..self.len]).unwrap_or("")
+    }
+
+    /// Whether the value is empty.
+    pub const fn is_empty(&self) -> bool {
+        self.len == 0
+    }
+}
+
+impl<const N: usize> Default for FixedText<N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}

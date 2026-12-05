@@ -800,7 +800,7 @@ pub const FAVORITES: &[FavoriteSpec] = &[
 
 /// The machine's complete contract.
 pub const CONTRACT: MachineContract = MachineContract {
-    abi: 14,
+    abi: 15,
     title: "LodaLiteWeb — browser TTY",
     subtitle: "JS hypervisor + Rust no_std text screen",
     screen: ScreenSpec {
@@ -1335,7 +1335,7 @@ mod tests {
     fn help_and_manual_include_provenance() {
         let mut help = TextSink::<4096>::new();
         write_help(&mut help, &TEST_PROVENANCE).unwrap();
-        assert!(help.as_str().contains("ABI 14"));
+        assert!(help.as_str().contains("ABI 15"));
         assert!(help.as_str().contains("Contract fingerprint 0x"));
         assert!(help.as_str().contains("Run -> action 0"));
 
@@ -1357,7 +1357,7 @@ mod tests {
         let mut sink = TextSink::<4096>::new();
         write_manifest(&mut sink, &TEST_PROVENANCE).unwrap();
         let text = sink.as_str();
-        assert!(text.starts_with("schema|contract|1\nabi|14\n"));
+        assert!(text.starts_with("schema|contract|1\nabi|15\n"));
         assert!(text.contains("rate|60|60 Hz|2\n"));
         assert!(text.contains("action|0|Run|R|button|primary\n"));
         assert!(text.contains("arg|2|hz|rate|required|rates\n"));
