@@ -1,0 +1,3 @@
+[submodule "cp-livive-net"]
+	path = cp-livive-net
+	url = git@github.com:jpeckenpaugh/cp-livive-net.git

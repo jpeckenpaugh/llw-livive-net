@@ -1,0 +1,6 @@
+.DS_Store
+
+# Generated local outputs
+artifacts/
+__pycache__/
+*.pyc
