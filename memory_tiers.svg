@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1180" height="700" viewBox="0 0 1180 700">
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#101a33"/><stop offset="1" stop-color="#080d18"/>
+</linearGradient>
+<filter id="glow"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect x="0" y="0" width="1180" height="700" rx="18" fill="url(#bg)"/>
+<text x="46" y="64" fill="#eef4ff" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="30" font-weight="700">LodaLiteWeb memory tiers</text>
+<text x="46" y="94" fill="#93a4c7" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="16">Approximate runtime RSS / guest memory, logarithmic scale</text>
+<text x="46" y="122" fill="#fbbf24" font-family="ui-monospace,Menlo,monospace" font-size="13">Measured on macOS; browser RSS sums shared pages, so high-end values are order-of-magnitude.</text>
+<line x1="355.3" y1="140" x2="355.3" y2="620" stroke="#26375c" stroke-width="1"/>
+<text x="355.3" y="650" fill="#93a4c7" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="12">1 MB</text>
+<line x1="539.0" y1="140" x2="539.0" y2="620" stroke="#26375c" stroke-width="1"/>
+<text x="539.0" y="650" fill="#93a4c7" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="12">10 MB</text>
+<line x1="722.6" y1="140" x2="722.6" y2="620" stroke="#26375c" stroke-width="1"/>
+<text x="722.6" y="650" fill="#93a4c7" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="12">100 MB</text>
+<line x1="906.3" y1="140" x2="906.3" y2="620" stroke="#26375c" stroke-width="1"/>
+<text x="906.3" y="650" fill="#93a4c7" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="12">1,000 MB</text>
+<line x1="1090.0" y1="140" x2="1090.0" y2="620" stroke="#26375c" stroke-width="1"/>
+<text x="1090.0" y="650" fill="#93a4c7" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="12">10 GB</text>
+<text x="282" y="193" fill="#dfe8ff" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="16" font-weight="600">Rust no_std guest</text>
+<text x="282" y="212" fill="#7f91b6" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="12">18 KiB wasm; 1.09 MiB linear memory</text>
+<rect x="300" y="176" width="62.9" height="44" rx="7" fill="#4ade80" opacity="0.9"/>
+<text x="374.9" y="204" fill="#eef4ff" font-family="ui-monospace,Menlo,monospace" font-size="15" font-weight="700">1.1 MB</text>
+<text x="282" y="259" fill="#dfe8ff" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="16" font-weight="600">Rust + Python host</text>
+<text x="282" y="278" fill="#7f91b6" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="12">observed Python + Node backend peak</text>
+<rect x="300" y="242" width="399.7" height="44" rx="7" fill="#22d3ee" opacity="0.9"/>
+<text x="711.7" y="270" fill="#eef4ff" font-family="ui-monospace,Menlo,monospace" font-size="15" font-weight="700">75.0 MB</text>
+<text x="282" y="325" fill="#dfe8ff" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="16" font-weight="600">happy-dom + Node</text>
+<text x="282" y="344" fill="#7f91b6" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="12">six-view app, measured</text>
+<rect x="300" y="308" width="434.5" height="44" rx="7" fill="#60a5fa" opacity="0.9"/>
+<text x="746.5" y="336" fill="#eef4ff" font-family="ui-monospace,Menlo,monospace" font-size="15" font-weight="700">116.0 MB</text>
+<text x="282" y="391" fill="#dfe8ff" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="16" font-weight="600">Headless Chromium</text>
+<text x="282" y="410" fill="#7f91b6" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="12">blank 1440x900 page, 4 processes</text>
+<rect x="300" y="374" width="495.4" height="44" rx="7" fill="#a78bfa" opacity="0.9"/>
+<text x="807.4" y="402" fill="#eef4ff" font-family="ui-monospace,Menlo,monospace" font-size="15" font-weight="700">249.0 MB</text>
+<text x="282" y="457" fill="#dfe8ff" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="16" font-weight="600">Pyodide + Rust demo</text>
+<text x="282" y="476" fill="#7f91b6" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="12">browser demo after 6/6 run</text>
+<rect x="300" y="440" width="550.2" height="44" rx="7" fill="#f472b6" opacity="0.9"/>
+<text x="862.2" y="468" fill="#eef4ff" font-family="ui-monospace,Menlo,monospace" font-size="15" font-weight="700">495.0 MB</text>
+<text x="282" y="523" fill="#dfe8ff" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="16" font-weight="600">Desktop Chrome session</text>
+<text x="282" y="542" fill="#7f91b6" text-anchor="end" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="12">70 processes summed RSS; many tabs</text>
+<rect x="300" y="506" width="750.4" height="44" rx="7" fill="#fb7185" opacity="0.9"/>
+<text x="1062.4" y="534" fill="#eef4ff" font-family="ui-monospace,Menlo,monospace" font-size="15" font-weight="700">5.94 GB</text>
+<line x1="1050.4" y1="146" x2="1050.4" y2="610" stroke="#fb7185" stroke-dasharray="5 5" opacity="0.55"/>
+<text x="46" y="666" fill="#93a4c7" font-family="ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif" font-size="13">Tier 0: Rust guest · Tier 1: Python host · Tier 2: happy-dom · Tier 3: Chromium · Tier 4: Pyodide browser demo · Tier 5: full desktop browser</text>
+</svg>

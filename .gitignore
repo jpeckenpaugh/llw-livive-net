@@ -8,3 +8,7 @@ __pycache__/
 # Rust build outputs
 target/
 lodalite-web-out/
+
+# Browser demo local dependencies and generated wasm
+browser-demo/node_modules/
+browser-demo/lodalite.wasm

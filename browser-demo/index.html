@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LodaLiteWeb browser demo</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>LodaLiteWeb</h1>
+      <p>Pyodide host + JS hypervisor + Rust <code>no_std</code> Wasm guest</p>
+    </div>
+    <div class="status" id="status">boot</div>
+  </header>
+
+  <main>
+    <section class="control-panel">
+      <button id="run" disabled>Run scenario</button>
+      <button id="reset" class="secondary" disabled>Reset guest</button>
+      <button id="download" class="secondary" disabled>Download report.md</button>
+      <span id="summary">Waiting for Pyodide and the Rust guest…</span>
+    </section>
+
+    <section class="metrics">
+      <div><span>Rust Wasm</span><strong id="wasm-size">—</strong></div>
+      <div><span>Guest memory</span><strong id="guest-mem">—</strong></div>
+      <div><span>Views</span><strong id="view-count">—</strong></div>
+      <div><span>Phase</span><strong id="phase">idle</strong></div>
+      <div><span>Transitions</span><strong id="transitions">0</strong></div>
+      <div><span>ABI</span><strong id="abi">—</strong></div>
+    </section>
+
+    <section class="explain">
+      <div><b>JS hypervisor</b> owns boot, Wasm instantiation, memory reads, and rendering.</div>
+      <div><b>Pyodide</b> drives the scenario, reads the guest output, and compares goldens.</div>
+      <div><b>Rust guest</b> is <code>#![no_std]</code>: events in, fixed-buffer text out.</div>
+    </section>
+
+    <section id="cards" class="cards" aria-live="polite"></section>
+  </main>
+
+  <script type="module" src="/hypervisor.js"></script>
+</body>
+</html>
