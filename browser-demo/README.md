@@ -1,18 +1,22 @@
-# LodaLiteWeb browser demo
+# LodaLiteWeb browser TTY demo
 
-A one-page browser demo with three runtimes:
+A one-page browser demo with two runtimes:
 
 ```text
 Browser tab
 └── JS hypervisor
-    ├── Pyodide (CPython 3.14 in Wasm)
-    │     drives the scenario, reads guest output, compares goldens
     └── Rust no_std Wasm guest
-          six views, state machine, fixed-buffer text renderer
+          scenario loop
+          event replay
+          golden comparison
+          configurable logical clock
+          character-cell screen layout
+          scroll and navigation
+          Markdown report
 ```
 
-No server-side application, database, Node runtime, Playwright, or Chromium is
-used at runtime. The local Python server only serves static files.
+There is no Python, Pyodide, Node runtime, Playwright, Chromium, or backend at
+runtime. The local Python server only serves static files.
 
 ## Run
 
@@ -27,12 +31,8 @@ Then open:
 http://127.0.0.1:8000/
 ```
 
-`build.sh`:
-
-1. Builds `lodalite-web-wasm` for `wasm32-unknown-unknown`
-2. Copies the `.wasm` into `browser-demo/lodalite.wasm`
-3. Installs the local Pyodide npm package if needed
-4. Starts the static server
+`build.sh` builds `lodalite-web-wasm` for `wasm32-unknown-unknown`, copies the
+`.wasm` into the demo, and starts the static server.
 
 Use a different port:
 
@@ -42,48 +42,212 @@ PORT=8080 ./build.sh
 
 ## What the page does
 
-- Boots Pyodide locally from `node_modules/pyodide`
 - Instantiates the Rust Wasm guest
-- Loads the six golden text files
-- Lets Python drive the guest through all six views
-- Displays each rendered view, its phase/transition state, and whether it
-  matches the golden exactly
-- Offers a generated `report.md` download
+- Reads the Rust-emitted UI manifest
+- Builds buttons, rate selector, and download controls from the manifest
+- Asks Rust to render a 100×36 character-cell screen
+- Sends semantic actions to Rust
+- Paints the returned screen text into one `<pre>`
+- Downloads the manifest-named `screen.txt` or `report.md`
 
-## Files
+JS does not compose cards, metrics, or view layout. It loads Wasm, reads the
+manifest, forwards actions, and paints the screen.
+
+## Actions
 
 ```text
-browser-demo/
-├── index.html         UI
-├── hypervisor.js      JS host, Wasm ABI bridge, Pyodide boot
-├── runner.py          Python scenario driver and golden comparison
-├── serve.py           local static server with Pyodide/golden routes
-├── build.sh           build + install + serve
-├── lodalite.wasm      generated Wasm guest (ignored by git)
-└── package.json       local Pyodide dependency
+R  run scenario
+X  reset
+A  previous view
+D  next view
+W  scroll up
+S  scroll down
+1  1000 Hz
+2  60 Hz
+3  10 Hz
+4  1 Hz
+Q  download screen.txt
 ```
 
-## Runtime shape
+The same actions are available as buttons above the screen.
 
-- **JS hypervisor** owns Wasm instantiation, memory reads, page lifecycle, and UI.
-- **Pyodide** owns scenario orchestration, JSON, comparison, and report generation.
-- **Rust no_std guest** owns event transitions and text rendering.
-
-The Rust guest exports:
+## Rust Wasm exports
 
 ```text
-lod_reset
-lod_step
-lod_render
+lod_manifest_render
+lod_manifest_ptr / lod_manifest_len
+lod_manual_render
+lod_manual_ptr / lod_manual_len
+lod_help_render
+lod_help_ptr / lod_help_len
+
+lod_action
+lod_screen_render
+lod_screen_ptr / lod_screen_len
+lod_screen_rows / lod_screen_cols
+lod_selected_view / lod_scroll
+
+lod_run_all
 lod_render_view
 lod_output_ptr / lod_output_len
+lod_view_match
+lod_matched_count
+lod_report_ptr / lod_report_len
+
+lod_set_timebase / lod_timebase_hz
+lod_view_scheduled_ms
+lod_view_tick
+lod_view_elapsed_ms
+lod_clock_tick / lod_elapsed_ms / lod_elapsed_us
+
 lod_view_count / lod_view_name_ptr / lod_view_name_len
 lod_phase / lod_transitions / lod_user_id / lod_job_id / lod_detail_job_id
 lod_abi_version
 ```
 
+## UI manifest
+
+Rust emits the manifest from `lodalite-web-rs/src/contract.rs`. The JS
+hypervisor builds the controls from it. JS contains no action IDs, rate values,
+labels, key bindings, or download filenames.
+
+Example:
+
+```text
+schema|contract|1
+abi|8
+title|LodaLiteWeb — browser TTY
+subtitle|JS hypervisor + Rust no_std text screen
+screen|100|36
+rate_action|2
+rate|1000|1000 Hz|1
+rate|60|60 Hz|2
+rate|10|10 Hz|3
+rate|1|1 Hz|4
+mode|as_fast_as_possible
+pacing|none|500
+clock|logical
+rate_limit|token_bucket|10|1000|10|client|logical|queue|true
+timing|reply_timeout_ms|2000|propagation_ms|500|queued_counts|true|reply_before_timeout|true
+consistency|eventual
+wait|await_reply
+event_order|tick,phase,sequence
+action|0|Run|R|button|primary
+action|1|Reset|X|button|secondary
+action|3|Prev|A|button|secondary
+action|4|Next|D|button|secondary
+action|5|PgUp|W|button|secondary
+action|6|PgDn|S|button|secondary
+action|2|Clock||select|secondary
+arg|2|hz|rate|required|rates
+download|screen|screen.txt|screen|Q
+download|report|report.md|report|E
+download|manual|manual.txt|manual|M
+download|help|help.txt|help|H
+state|0|idle
+state|1|login
+state|2|dashboard
+state|3|job_detail
+schema|manifest|1
+schema|provenance|1
+provenance|crate|lodalite-web-wasm
+provenance|version|0.1.0
+provenance|source_commit|<git commit>
+provenance|source_dirty|false
+provenance|rustc_version|1.99.1
+provenance|rustc_commit|<rustc commit>
+provenance|rustc_host|aarch64-apple-darwin
+provenance|cargo_version|1.99.1
+provenance|target|wasm32-unknown-unknown
+provenance|profile|release
+provenance|opt_level|s
+provenance|build_id|<build id>
+fingerprint|contract|0x<contract fingerprint>
+```
+
+## Help and manual
+
+Rust emits `help.txt` as the short usage guide and `manual.txt` as the full
+instruction manual. Both are generated from the same contract.
+
+`help.txt` contains:
+
+- machine title and subtitle
+- version and source commit
+- ABI and contract fingerprint
+- action ids and names
+- rates
+- outputs
+
+`manual.txt` contains:
+
+- ABI and screen geometry
+- runtime rules
+- action ids, names, labels, keys, controls, and arguments
+- rates
+- outputs
+- states
+- execution mode and pacing
+- rate limiting
+- reply timeout and propagation window
+- consistency and wait policy
+- event ordering
+- replay rules
+- toolchain and build provenance
+
+The browser exposes both through generated `help.txt` and `manual.txt` buttons.
+
+## Provenance
+
+`lodalite-web-wasm/build.rs` captures:
+
+- crate name, version, license, repository
+- git commit, tree, dirty state
+- rustc version, commit, host
+- cargo version
+- target triple
+- profile and optimization level
+- enabled features
+- build timestamp
+- build id
+
+The manifest carries these fields and a stable contract fingerprint. The
+contract fingerprint excludes volatile build data.
+
+## Clock rates
+
+```text
+1000 Hz
+  60 Hz
+  10 Hz
+   1 Hz
+```
+
+View times are scheduled canonically in milliseconds, then converted to logical
+ticks with ceiling quantization. At 1 Hz, a 500 ms event becomes tick 1 and
+displays 1000 ms elapsed. The rendered text stays identical across rates; only
+timing metadata changes.
+
+## Layout
+
+```text
+browser-demo/
+├── index.html         controls + one text screen
+├── hypervisor.js      Wasm load, action forwarding, screen paint, downloads
+├── serve.py           local static server
+├── build.sh           build + serve
+├── lodalite.wasm      generated Wasm guest (ignored by git)
+└── styles.css
+```
+
 ## Notes
 
-- Pyodide is served from the local `pyodide` npm package, not a CDN.
-- The demo has no live backend. The scenario is compiled into the Rust guest.
-- The six generated views currently match the committed goldens exactly.
+- The six generated views match the committed goldens exactly.
+- Goldens are embedded into the Wasm guest at build time.
+- The screen is composed in `no_std` Rust into a fixed character grid.
+- Wrapping, scrolling, selection, timing, comparison, report generation, policy
+  metadata, and the machine manual are all inside Rust.
+- Pacing, timeout, propagation, consistency, and token-bucket rate-limit
+  primitives live in `lodalite-web-rs/src/policy.rs`.
+- No allocation is used in the Rust guest.
+- Build provenance is static data injected by `build.rs`.

@@ -9,6 +9,5 @@ __pycache__/
 target/
 lodalite-web-out/
 
-# Browser demo local dependencies and generated wasm
-browser-demo/node_modules/
+# Browser demo generated wasm
 browser-demo/lodalite.wasm

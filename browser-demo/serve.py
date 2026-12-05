@@ -3,9 +3,11 @@
 
 Routes:
   /            -> index.html
-  /pyodide/*   -> node_modules/pyodide/*
   /golden/*    -> ../lodalite-web-rs/golden/*
   everything else -> browser-demo/
+
+The demo has no runtime Python or Node dependency. Python is only used here to
+serve static files.
 
 Usage:
     python3 serve.py
@@ -20,7 +22,6 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-PYODIDE = ROOT / "node_modules" / "pyodide"
 GOLDEN = ROOT.parent / "lodalite-web-rs" / "golden"
 PORT = int(os.environ.get("PORT", "8000"))
 
@@ -28,13 +29,11 @@ MIME_TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".mjs": "text/javascript; charset=utf-8",
     ".wasm": "application/wasm",
-    ".zip": "application/zip",
     ".json": "application/json; charset=utf-8",
     ".py": "text/plain; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".html": "text/html; charset=utf-8",
     ".txt": "text/plain; charset=utf-8",
-    ".map": "application/json; charset=utf-8",
 }
 
 
@@ -44,9 +43,6 @@ class Handler(SimpleHTTPRequestHandler):
 
     def translate_path(self, path: str) -> str:
         clean = path.split("?", 1)[0].split("#", 1)[0]
-        if clean.startswith("/pyodide/"):
-            relative = clean.removeprefix("/pyodide/")
-            return str(_safe_join(PYODIDE, relative))
         if clean.startswith("/golden/"):
             relative = clean.removeprefix("/golden/")
             return str(_safe_join(GOLDEN, relative))
@@ -71,20 +67,15 @@ def _safe_join(base: Path, relative: str) -> Path:
 
 
 def main() -> int:
-    if not PYODIDE.is_dir():
-        print("Pyodide is not installed.", file=sys.stderr)
-        print("Run: cd browser-demo && npm install", file=sys.stderr)
-        return 1
     if not (ROOT / "lodalite.wasm").is_file():
         print("Missing browser-demo/lodalite.wasm", file=sys.stderr)
         print("Run: ./build.sh", file=sys.stderr)
         return 1
 
     served = (ROOT / "lodalite.wasm").stat().st_size
-    print(f"LodaLiteWeb browser demo")
+    print("LodaLiteWeb browser demo")
     print(f"  http://127.0.0.1:{PORT}/")
     print(f"  Rust Wasm: {served / 1024:.1f} KiB")
-    print(f"  Pyodide:   {PYODIDE}")
     print("Ctrl-C to stop.")
     try:
         ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

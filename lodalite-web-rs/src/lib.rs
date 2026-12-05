@@ -19,12 +19,28 @@
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
 
+pub mod contract;
 pub mod machine;
+pub mod policy;
 pub mod render;
 pub mod scenario;
+pub mod screen;
 pub mod text;
+pub mod time;
 
+pub use contract::{
+    contract_fingerprint, write_help, write_manifest, write_manual, write_provenance, Action,
+    ActionSpec, ArgKind, ArgSpec, ControlKind, Domain, MachineContract, OutputSpec, Provenance,
+    RateSpec, ScreenSpec, StateSpec, StyleKind, ACTIONS, CONTRACT, OUTPUTS, RATES, STATES,
+};
 pub use machine::{Event, Machine, Phase, Role, State};
+pub use policy::{
+    ClockRef, ConsistencyMode, Deadline, ExecutionMode, ExecutionPolicy, MinIntervalPacer,
+    OnExceeded, PacingMode, PropagationWindow, RateLimitAlgorithm, RateLimitPolicy, TimingPolicy,
+    TokenBucket, WaitPolicy,
+};
 pub use render::{render_machine, render_view};
 pub use scenario::SCENARIO;
+pub use screen::{Screen, SCREEN_COLS, SCREEN_ROWS};
 pub use text::TextSink;
+pub use time::{Clock, Timebase};

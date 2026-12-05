@@ -308,6 +308,8 @@ pub struct Scenario {
 pub struct ViewStep {
     /// Snapshot filename stem.
     pub name: &'static str,
+    /// Canonical scheduled time in milliseconds from scenario start.
+    pub at_ms: u64,
     /// Events replayed from a fresh machine.
     pub events: &'static [Event],
 }

@@ -188,26 +188,32 @@ const CUSTOMER_JOB_DETAIL: &[Event] = &[
 pub static VIEWS: &[ViewStep] = &[
     ViewStep {
         name: "login",
+        at_ms: 0,
         events: LOGIN,
     },
     ViewStep {
         name: "admin-dashboard",
+        at_ms: 500,
         events: ADMIN_DASHBOARD,
     },
     ViewStep {
         name: "admin-job-detail",
+        at_ms: 1500,
         events: ADMIN_JOB_DETAIL,
     },
     ViewStep {
         name: "technician-dashboard",
+        at_ms: 2500,
         events: TECHNICIAN_DASHBOARD,
     },
     ViewStep {
         name: "customer-dashboard",
+        at_ms: 3500,
         events: CUSTOMER_DASHBOARD,
     },
     ViewStep {
         name: "customer-quote",
+        at_ms: 4500,
         events: CUSTOMER_JOB_DETAIL,
     },
 ];

@@ -1,221 +1,236 @@
-import { loadPyodide } from "/pyodide/pyodide.mjs";
-
 const statusEl = document.getElementById("status");
-const summaryEl = document.getElementById("summary");
-const cardsEl = document.getElementById("cards");
-const runButton = document.getElementById("run");
-const resetButton = document.getElementById("reset");
-const downloadButton = document.getElementById("download");
+const screenEl = document.getElementById("screen");
+const controlsEl = document.getElementById("controls");
+const titleEl = document.getElementById("app-title");
+const subtitleEl = document.getElementById("app-subtitle");
 
-const phaseNames = ["idle", "login", "dashboard", "job detail"];
-let pyodide = null;
 let wasmExports = null;
-let wasmBytes = 0;
-let guest = null;
-let currentMarkdown = "";
+let manifest = null;
+let rateSelect = null;
+const keyMap = new Map();
+const downloads = new Map();
 
 function setStatus(text, kind = "") {
   statusEl.textContent = text;
   statusEl.className = `status ${kind}`.trim();
 }
 
-function setSummary(text) {
-  summaryEl.textContent = text;
-}
-
-function fail(error) {
-  console.error(error);
-  setStatus("error", "err");
-  setSummary(String(error));
-  cardsEl.innerHTML = "";
-  const box = document.createElement("div");
-  box.className = "error-box";
-  box.textContent = String(error?.stack || error);
-  cardsEl.append(box);
-}
-
 function readString(ptr, len) {
-  return new TextDecoder().decode(new Uint8Array(wasmExports.memory.buffer, ptr, len));
-}
-
-function stateObject() {
-  const phase = Number(wasmExports.lod_phase());
-  return {
-    phase,
-    phaseName: phaseNames[phase] || `unknown(${phase})`,
-    transitions: Number(wasmExports.lod_transitions()),
-    userId: Number(wasmExports.lod_user_id()),
-    jobId: Number(wasmExports.lod_job_id()),
-    detailJobId: Number(wasmExports.lod_detail_job_id()),
-  };
-}
-
-function viewName(index) {
-  const ptr = wasmExports.lod_view_name_ptr(index);
-  const len = Number(wasmExports.lod_view_name_len(index));
-  return readString(ptr, len);
-}
-
-function renderViewJson(index) {
-  const len = Number(wasmExports.lod_render_view(index));
-  if (len < 0) return JSON.stringify({ error: `invalid view ${index}` });
-  const text = readString(wasmExports.lod_output_ptr(), len);
-  return JSON.stringify({
-    index,
-    name: viewName(index),
-    text,
-    ...stateObject(),
-  });
-}
-
-function stepJson(kind, arg) {
-  const phase = Number(wasmExports.lod_step(kind, arg));
-  const len = Number(wasmExports.lod_render());
-  const text = len >= 0 ? readString(wasmExports.lod_output_ptr(), len) : "";
-  return JSON.stringify({ text, ...stateObject(), phaseReturned: phase });
-}
-
-window.lodaBridge = {
-  abiVersion: () => Number(wasmExports.lod_abi_version()),
-  viewCount: () => Number(wasmExports.lod_view_count()),
-  viewName,
-  reset: () => wasmExports.lod_reset(),
-  stepJson,
-  renderViewJson,
-  stateJson: () => JSON.stringify(stateObject()),
-  guestMemoryBytes: () => wasmExports.memory.buffer.byteLength,
-};
-
-function updateMetrics(data) {
-  document.getElementById("wasm-size").textContent = `${(wasmBytes / 1024).toFixed(1)} KiB`;
-  document.getElementById("guest-mem").textContent =
-    `${(wasmExports.memory.buffer.byteLength / 1024).toFixed(0)} KiB`;
-  document.getElementById("view-count").textContent = String(data.summary.views);
-  document.getElementById("abi").textContent = String(data.summary.abi);
-  const last = data.views.at(-1);
-  document.getElementById("phase").textContent = last?.phaseName ?? "idle";
-  document.getElementById("transitions").textContent = String(last?.transitions ?? 0);
-}
-
-function renderCards(data) {
-  cardsEl.innerHTML = "";
-  for (const view of data.views) {
-    const card = document.createElement("article");
-    card.className = "card";
-
-    const head = document.createElement("div");
-    head.className = "card-head";
-    const title = document.createElement("h2");
-    title.textContent = view.name;
-    const badge = document.createElement("span");
-    badge.className = `badge ${view.golden_match ? "ok" : "bad"}`;
-    badge.textContent = view.golden_match ? "exact" : "diff";
-    head.append(title, badge);
-
-    const pre = document.createElement("pre");
-    pre.textContent = view.text;
-
-    const foot = document.createElement("div");
-    foot.className = "card-foot";
-    foot.textContent =
-      `phase: ${view.phaseName} · transitions: ${view.transitions} · ` +
-      `user: ${view.userId || "—"} · job: ${view.jobId || "—"}`;
-
-    card.append(head, pre, foot);
-    cardsEl.append(card);
-  }
-}
-
-async function loadGoldens(count) {
-  const entries = await Promise.all(
-    Array.from({ length: count }, async (_, index) => {
-      const name = viewName(index);
-      const response = await fetch(`/golden/${name}.txt`);
-      if (!response.ok) throw new Error(`missing golden for ${name}`);
-      return [name, await response.text()];
-    }),
+  return new TextDecoder().decode(
+    new Uint8Array(wasmExports.memory.buffer, Number(ptr), Number(len)),
   );
-  window.lodaGoldens = Object.fromEntries(entries);
-  window.lodaGolden = (name) => window.lodaGoldens[name] ?? "";
 }
 
-async function boot() {
+function parseManifest(text) {
+  const parsed = {
+    abi: 0,
+    title: "LodaLiteWeb",
+    subtitle: "",
+    cols: 0,
+    rows: 0,
+    rateAction: 0,
+    rates: [],
+    actions: [],
+    downloads: [],
+  };
+
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    const fields = line.split("|");
+    const kind = fields[0];
+    const rest = fields.slice(1);
+    if (kind === "abi") parsed.abi = Number(rest[0]);
+    else if (kind === "title") parsed.title = rest.join("|");
+    else if (kind === "subtitle") parsed.subtitle = rest.join("|");
+    else if (kind === "screen") {
+      parsed.cols = Number(rest[0]);
+      parsed.rows = Number(rest[1]);
+    } else if (kind === "rate_action") {
+      parsed.rateAction = Number(rest[0]);
+    } else if (kind === "rate") {
+      parsed.rates.push({
+        hz: Number(rest[0]),
+        label: rest[1],
+        key: rest[2],
+      });
+    } else if (kind === "action") {
+      parsed.actions.push({
+        id: Number(rest[0]),
+        label: rest[1],
+        key: rest[2],
+        control: rest[3],
+        style: rest[4] || "secondary",
+      });
+    } else if (kind === "download") {
+      parsed.downloads.push({
+        id: rest[0],
+        filename: rest[1],
+        source: rest[2],
+        key: rest[3],
+      });
+    }
+  }
+  return parsed;
+}
+
+function applyAction(action, arg = 0) {
+  if (!wasmExports) return;
   try {
-    setStatus("loading rust", "");
-    const response = await fetch("/lodalite.wasm");
-    if (!response.ok) throw new Error("failed to fetch /lodalite.wasm");
-    const bytes = await response.arrayBuffer();
-    wasmBytes = bytes.byteLength;
-    const { instance } = await WebAssembly.instantiate(bytes, {});
-    wasmExports = instance.exports;
-    guest = wasmExports;
-    await loadGoldens(Number(wasmExports.lod_view_count()));
-    document.getElementById("wasm-size").textContent = `${(wasmBytes / 1024).toFixed(1)} KiB`;
-    document.getElementById("guest-mem").textContent =
-      `${(wasmExports.memory.buffer.byteLength / 1024).toFixed(0)} KiB`;
-    document.getElementById("abi").textContent = String(wasmExports.lod_abi_version());
-    document.getElementById("view-count").textContent = String(wasmExports.lod_view_count());
-
-    setStatus("loading pyodide", "");
-    setSummary("Downloading and booting CPython-in-Wasm…");
-    pyodide = await loadPyodide({ indexURL: "/pyodide/" });
-    const runner = await fetch("/runner.py").then((res) => res.text());
-    await pyodide.runPythonAsync(runner);
-
+    const length = Number(wasmExports.lod_action(action, arg));
+    screenEl.textContent = readString(wasmExports.lod_screen_ptr(), length);
+    updateDownloads();
     setStatus("ready", "ok");
-    setSummary("Pyodide and the Rust guest are loaded. Run the scenario.");
-    runButton.disabled = false;
-    resetButton.disabled = false;
   } catch (error) {
-    fail(error);
+    console.error(error);
+    setStatus("error", "err");
+    screenEl.textContent = String(error?.stack || error);
   }
 }
 
-async function runScenario() {
-  if (!pyodide) return;
-  runButton.disabled = true;
-  setStatus("running", "");
-  setSummary("Python is driving the Rust event sequence…");
-  try {
-    const raw = await pyodide.runPythonAsync("make_report()");
-    const data = JSON.parse(raw);
-    if (data.error) throw new Error(data.error);
-    renderCards(data);
-    updateMetrics(data);
-    currentMarkdown = data.markdown || "";
-    downloadButton.disabled = !currentMarkdown;
-    const { matched, views } = data.summary;
-    setStatus(matched === views ? "verified" : "differences", matched === views ? "ok" : "err");
-    setSummary(`${matched}/${views} snapshots match the Rust goldens exactly.`);
-  } catch (error) {
-    fail(error);
-  } finally {
-    runButton.disabled = false;
+function setRate(hz) {
+  if (!manifest) return;
+  if (rateSelect) rateSelect.value = String(hz);
+  applyAction(manifest.rateAction, hz);
+}
+
+function buildControls(parsed) {
+  controlsEl.innerHTML = "";
+  rateSelect = null;
+
+  for (const action of parsed.actions) {
+    if (action.control === "select") {
+      const label = document.createElement("label");
+      label.className = "rate-control";
+      const caption = document.createElement("span");
+      caption.textContent = action.label;
+      const select = document.createElement("select");
+      for (const rate of parsed.rates) {
+        const option = document.createElement("option");
+        option.value = String(rate.hz);
+        option.textContent = rate.label;
+        select.append(option);
+      }
+      select.addEventListener("change", () => setRate(Number(select.value)));
+      label.append(caption, select);
+      controlsEl.append(label);
+      rateSelect = select;
+      if (action.key) {
+        keyMap.set(action.key.toLowerCase(), { type: "action", id: action.id });
+      }
+    } else {
+      const button = document.createElement("button");
+      button.textContent = action.label;
+      button.dataset.action = String(action.id);
+      if (action.style !== "primary") button.className = "secondary";
+      button.addEventListener("click", () => applyAction(action.id));
+      controlsEl.append(button);
+      if (action.key) {
+        keyMap.set(action.key.toLowerCase(), { type: "action", id: action.id });
+      }
+    }
+  }
+
+  for (const rate of parsed.rates) {
+    if (rate.key) keyMap.set(rate.key.toLowerCase(), { type: "rate", hz: rate.hz });
+  }
+
+  for (const item of parsed.downloads) {
+    const button = document.createElement("button");
+    button.textContent = item.filename;
+    button.className = "secondary";
+    button.addEventListener("click", () => downloadById(item.id));
+    controlsEl.append(button);
+    downloads.set(item.id, { ...item, button });
+    if (item.key) {
+      keyMap.set(item.key.toLowerCase(), { type: "download", id: item.id });
+    }
   }
 }
 
-function resetGuest() {
-  if (!guest) return;
-  guest.lod_reset();
-  document.getElementById("phase").textContent = "idle";
-  document.getElementById("transitions").textContent = "0";
-  setSummary("Guest reset. Run the scenario again.");
-  setStatus("ready", "ok");
+function readDownloadText(source) {
+  if (source === "screen") return screenEl.textContent;
+  if (source === "report") {
+    return readString(
+      wasmExports.lod_report_ptr(),
+      wasmExports.lod_report_len(),
+    );
+  }
+  if (source === "manual") {
+    return readString(
+      wasmExports.lod_manual_ptr(),
+      wasmExports.lod_manual_len(),
+    );
+  }
+  if (source === "help") {
+    return readString(
+      wasmExports.lod_help_ptr(),
+      wasmExports.lod_help_len(),
+    );
+  }
+  return "";
 }
 
-function downloadReport() {
-  if (!currentMarkdown) return;
-  const blob = new Blob([currentMarkdown], { type: "text/markdown;charset=utf-8" });
+function downloadById(id) {
+  const item = downloads.get(id);
+  if (!item) return;
+  const text = readDownloadText(item.source);
+  if (!text) return;
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "report.md";
+  link.download = item.filename;
   link.click();
   URL.revokeObjectURL(url);
 }
 
-runButton.addEventListener("click", runScenario);
-resetButton.addEventListener("click", resetGuest);
-downloadButton.addEventListener("click", downloadReport);
+function updateDownloads() {
+  for (const item of downloads.values()) {
+    item.button.disabled = item.source === "report"
+      ? Number(wasmExports.lod_report_len()) === 0
+      : false;
+  }
+}
+
+async function boot() {
+  try {
+    setStatus("loading", "");
+    const response = await fetch("/lodalite.wasm");
+    if (!response.ok) throw new Error("failed to fetch /lodalite.wasm");
+    const bytes = await response.arrayBuffer();
+    const { instance } = await WebAssembly.instantiate(bytes, {});
+    wasmExports = instance.exports;
+    window.lodaWasm = wasmExports;
+
+    const manifestLength = Number(wasmExports.lod_manifest_render());
+    manifest = parseManifest(
+      readString(wasmExports.lod_manifest_ptr(), manifestLength),
+    );
+
+    document.title = manifest.title;
+    titleEl.textContent = manifest.title;
+    subtitleEl.textContent = manifest.subtitle;
+    buildControls(manifest);
+
+    const screenLength = Number(wasmExports.lod_screen_render());
+    screenEl.textContent = readString(wasmExports.lod_screen_ptr(), screenLength);
+    updateDownloads();
+    setStatus("ready", "ok");
+  } catch (error) {
+    console.error(error);
+    setStatus("error", "err");
+    screenEl.textContent = String(error?.stack || error);
+  }
+}
+
+document.addEventListener("keydown", (event) => {
+  if (!wasmExports || event.target instanceof HTMLSelectElement) return;
+  const binding = keyMap.get(event.key.toLowerCase());
+  if (!binding) return;
+  event.preventDefault();
+  if (binding.type === "action") applyAction(binding.id);
+  else if (binding.type === "rate") setRate(binding.hz);
+  else if (binding.type === "download") downloadById(binding.id);
+});
 
 boot();

@@ -1,11 +1,11 @@
 :root {
   color-scheme: dark;
-  --bg: #0b1020;
-  --panel: #121a2e;
-  --panel-2: #18233d;
-  --ink: #edf2ff;
-  --muted: #93a4c7;
-  --line: #2a3a5f;
+  --bg: #08101f;
+  --panel: #0f1728;
+  --panel-2: #152138;
+  --ink: #e8f0ff;
+  --muted: #8fa2c8;
+  --line: #293a5e;
   --accent: #7dd3fc;
   --good: #4ade80;
   --bad: #fb7185;
@@ -16,7 +16,7 @@
 
 body {
   margin: 0;
-  background: radial-gradient(circle at 15% 0%, #182747 0%, var(--bg) 45%);
+  background: radial-gradient(circle at 15% 0%, #17264a 0%, var(--bg) 45%);
   color: var(--ink);
   font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   min-height: 100vh;
@@ -68,16 +68,16 @@ main {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: .75rem;
-  margin-bottom: 1rem;
+  gap: .55rem;
+  margin-bottom: .9rem;
 }
 
 button {
   border: 1px solid #3b82f6;
   background: #1d4ed8;
   color: white;
-  padding: .65rem 1rem;
-  border-radius: .55rem;
+  padding: .55rem .8rem;
+  border-radius: .5rem;
   font: inherit;
   font-weight: 650;
   cursor: pointer;
@@ -93,18 +93,59 @@ button:disabled {
   cursor: not-allowed;
 }
 
-#summary {
+.rate-control {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  padding: .35rem .55rem;
+  border: 1px solid var(--line);
+  border-radius: .5rem;
+  background: var(--panel-2);
   color: var(--muted);
+  font-size: .85rem;
 }
 
-.metrics {
+.rate-control select {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: .3rem;
+  padding: .25rem .4rem;
+  font: inherit;
+}
+
+.screen-shell {
+  background: #050a14;
+  border: 1px solid var(--line);
+  border-radius: .8rem;
+  box-shadow: 0 24px 80px rgb(0 0 0 / 35%);
+  overflow: hidden;
+}
+
+.screen {
+  margin: 0;
+  padding: 1rem 1.1rem;
+  min-height: 34rem;
+  overflow: auto;
+  color: #d9e7ff;
+  background:
+    linear-gradient(rgb(255 255 255 / 2%) 1px, transparent 1px) 0 0 / 100% 1.35em,
+    transparent;
+  font-size: clamp(10px, 1.06vw, 13px);
+  line-height: 1.35;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.explain {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: .6rem;
-  margin-bottom: 1rem;
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: .9rem;
 }
 
-.metrics div,
 .explain div {
   background: color-mix(in srgb, var(--panel) 88%, transparent);
   border: 1px solid var(--line);
@@ -112,96 +153,4 @@ button:disabled {
   padding: .7rem .8rem;
 }
 
-.metrics span {
-  display: block;
-  color: var(--muted);
-  font-size: .78rem;
-  text-transform: uppercase;
-  letter-spacing: .07em;
-}
-
-.metrics strong {
-  display: block;
-  margin-top: .15rem;
-  font-size: 1.05rem;
-}
-
-.explain {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: .6rem;
-  margin-bottom: 1.5rem;
-  color: var(--muted);
-}
-
 .explain b { color: var(--ink); }
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  gap: 1rem;
-}
-
-.card {
-  background: var(--panel);
-  border: 1px solid var(--line);
-  border-radius: .8rem;
-  overflow: hidden;
-  min-width: 0;
-}
-
-.card-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: .7rem .85rem;
-  background: var(--panel-2);
-  border-bottom: 1px solid var(--line);
-}
-
-.card-head h2 {
-  font-size: .95rem;
-  margin: 0;
-}
-
-.badge {
-  flex: none;
-  padding: .15rem .5rem;
-  border-radius: 999px;
-  font-size: .75rem;
-  font-weight: 700;
-}
-
-.badge.ok { background: #123d25; color: var(--good); }
-.badge.bad { background: #441720; color: var(--bad); }
-
-.card pre {
-  margin: 0;
-  padding: .9rem;
-  overflow: auto;
-  max-height: 30rem;
-  font-size: .78rem;
-  line-height: 1.45;
-  color: #dbe7ff;
-  tab-size: 4;
-}
-
-.card-foot {
-  display: flex;
-  gap: 1rem;
-  flex-wrap: wrap;
-  padding: .55rem .85rem;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: .78rem;
-}
-
-.error-box {
-  border: 1px solid var(--bad);
-  background: #2a1118;
-  color: #ffd6dd;
-  padding: 1rem;
-  border-radius: .65rem;
-  white-space: pre-wrap;
-}
