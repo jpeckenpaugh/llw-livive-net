@@ -60,6 +60,8 @@ PORT=8080 ./build.sh
 - Paints the returned screen text into one `<pre>`
 - Loads favorite URLs through the local `/page` text proxy
 - Writes fetched page text into Rust page memory
+- Evaluates `javascript:` addresses and Scripts-panel snippets in a host oracle,
+  feeding results into Rust Page mode and telemetry
 
 The appliance now uses a full-viewport shell. The browser pane fills the
 available space; the screen font is fitted to the pane with `ResizeObserver`
@@ -78,7 +80,8 @@ Page     fetched text page
 Quit     closed screen; Enter restarts
 ```
 
-The startup screen is the default path. The address is editable state.
+The address is editable state. A `javascript:` address is evaluated by the host
+oracle instead of being fetched: the result (or the error) becomes the Page text.
 
 ## Actions
 
@@ -240,16 +243,43 @@ meta, events, console, network, storage, heap, gc, engine
 
 ## DevTools inspector
 
-The `▤` toolbar icon opens a docked DevTools drawer under the appliance.
-The browser pane and inspector share the viewport; the splitter is draggable.
-Panels are generated from the manifest:
+The `▤` toolbar icon cycles the DevTools inspector through three states:
 
 ```text
-Metadata, Events, Console, Network, Storage, Heap, GC, Engine
+Hidden (default) -> docked Right -> docked Bottom -> Hidden
 ```
 
-The drawer refreshes live from the Rust buffers. `F12` toggles it; `Esc` closes
-it while open.
+The browser pane and inspector share the viewport; in Right mode the splitter
+resizes horizontally, in Bottom mode vertically. Panels are generated from the
+manifest:
+
+```text
+Metadata, Events, Console, Network, Storage, Heap, GC, Engine, Scripts
+```
+
+The drawer refreshes live from the Rust buffers. `F12` cycles the three states;
+`Esc` hides it while open.
+
+## Scripts panel
+
+The **Scripts** tab is the first JavaScript-engine drop-in target. It evaluates
+DOM-less JavaScript in the host's JS engine through a fixed sandbox boundary
+(`console`, `browser`, deterministic `Math`, no DOM/network/timers).
+`Ctrl/Cmd + Enter` runs the snippet. The oracle drives the Rust engine lifecycle
+(`CompileScript` -> `RunScript` -> `CallFunction` -> `Complete`), and
+`console.log`/`warn`/`error` are appended to the Rust console buffer.
+
+This is Step 0: the ABI and UX are proven with the host engine before a real
+Wasm JS engine (Boa or QuickJS) is swapped in behind the same boundary.
+
+Step 1 engine ABI (planned):
+
+```text
+lod_js_input_ptr / lod_js_input_capacity
+lod_js_eval(len) -> status
+lod_js_result_ptr / lod_js_result_len
+lod_js_console_ptr / lod_js_console_len
+```
 
 Manifest entries:
 
@@ -264,6 +294,7 @@ devtools|panel|storage|Storage
 devtools|panel|heap|Heap
 devtools|panel|gc|GC
 devtools|panel|engine|Engine
+devtools|panel|scripts|Scripts
 ```
 
 ## UI manifest
@@ -307,6 +338,7 @@ devtools|panel|storage|Storage
 devtools|panel|heap|Heap
 devtools|panel|gc|GC
 devtools|panel|engine|Engine
+devtools|panel|scripts|Scripts
 favorite|cp.livive.net/login|https://cp.livive.net/login
 favorite|lexd.livive.net|https://lexd.livive.net/
 favorite|mo-lab.livive.net|https://mo-lab.livive.net/

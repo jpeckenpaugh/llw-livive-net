@@ -12,6 +12,33 @@ const cellMeasureEl = document.getElementById("cell-measure");
 let wasmExports = null;
 let manifest = null;
 let activeDevtoolsPanel = "meta";
+let devtoolsMode = "hidden";
+let devtoolsButtonEl = null;
+let scriptsSource = "1 + 2";
+let scriptsOutput = "";
+const DEVTOOLS_MODES = ["hidden", "right", "bottom"];
+const ENGINE_EVENT = {
+  compile: 0,
+  run: 1,
+  call: 2,
+  enqueueTask: 3,
+  drainMicrotasks: 4,
+  optimize: 5,
+  deopt: 6,
+  requestGc: 7,
+  exception: 8,
+  complete: 9,
+  terminate: 10,
+};
+const CONSOLE_LEVEL = {
+  debug: 0,
+  info: 1,
+  log: 2,
+  warn: 3,
+  error: 4,
+  assert: 5,
+  uncaught: 6,
+};
 const keyMap = new Map();
 
 function readString(ptr, len) {
@@ -121,7 +148,189 @@ function writeWasmBytes(getPtr, getCapacity, text) {
   return length;
 }
 
+function engineEvent(event) {
+  if (!wasmExports || !wasmExports.lod_engine_event) return;
+  try {
+    wasmExports.lod_engine_event(event);
+  } catch (error) {
+    console.warn("engine event failed", error);
+  }
+}
+
+function addHostConsole(level, message) {
+  if (!wasmExports || !wasmExports.lod_console_add) return;
+  const text = String(message).slice(0, 2000);
+  const length = writeWasmBytes(
+    () => wasmExports.lod_console_input_ptr(),
+    () => wasmExports.lod_console_input_capacity(),
+    text,
+  );
+  wasmExports.lod_console_add(level, length);
+}
+
+function inspectValue(value) {
+  if (value === undefined) return "undefined";
+  if (value === null) return "null";
+  if (typeof value === "string") return value;
+  if (typeof value === "function") return `[Function ${value.name || "anonymous"}]`;
+  if (typeof value === "bigint") return `${value}n`;
+  if (typeof value === "symbol") return value.toString();
+  if (typeof value !== "object") return String(value);
+  try {
+    const seen = new WeakSet();
+    return JSON.stringify(value, (key, item) => {
+      if (typeof item === "object" && item !== null) {
+        if (seen.has(item)) return "[Circular]";
+        seen.add(item);
+      }
+      if (typeof item === "bigint") return `${item}n`;
+      if (typeof item === "function") return `[Function ${item.name || "anonymous"}]`;
+      return item;
+    });
+  } catch (error) {
+    return String(value);
+  }
+}
+
+function formatResult(value) {
+  if (value === undefined) return "";
+  if (typeof value === "string") return value;
+  return inspectValue(value);
+}
+
+function deterministicMath() {
+  const math = Object.create(Math);
+  math.random = () => 0.5;
+  return math;
+}
+
+function buildSandbox(logs) {
+  const emit = (level) => (...args) => {
+    const text = args.map(inspectValue).join(" ");
+    logs.push({ level, text });
+    addHostConsole(CONSOLE_LEVEL[level], text);
+  };
+  const sandboxConsole = {
+    log: emit("log"),
+    info: emit("info"),
+    warn: emit("warn"),
+    error: emit("error"),
+    debug: emit("debug"),
+    assert: (condition, ...args) => {
+      if (!condition) emit("assert")(...args);
+    },
+  };
+  // Shadow host globals so the oracle only sees explicit, deterministic inputs.
+  // This is a usability sandbox, not a security boundary.
+  return {
+    console: sandboxConsole,
+    browser: {
+      url: currentAddress(),
+      title: manifest?.title || "LodaLiteWeb Browser",
+      mode: Number(wasmExports.lod_browser_mode()),
+    },
+    Math: deterministicMath(),
+    Date: undefined,
+    Function: undefined,
+    window: undefined,
+    document: undefined,
+    globalThis: undefined,
+    self: undefined,
+    top: undefined,
+    parent: undefined,
+    fetch: undefined,
+    XMLHttpRequest: undefined,
+    WebSocket: undefined,
+    Worker: undefined,
+    SharedWorker: undefined,
+    localStorage: undefined,
+    sessionStorage: undefined,
+    indexedDB: undefined,
+    navigator: undefined,
+    location: undefined,
+    history: undefined,
+    setTimeout: undefined,
+    setInterval: undefined,
+    queueMicrotask: undefined,
+    requestAnimationFrame: undefined,
+  };
+}
+
+function recordScriptResult(source, result) {
+  scriptsSource = source;
+  scriptsOutput = result.ok ? result.text || "(no value)" : result.error;
+  const output = devtoolsBodyEl?.querySelector(".scripts-output");
+  if (output) output.textContent = scriptsOutput;
+}
+
+function runJavascript(source) {
+  const result = { ok: true, value: undefined, text: "", error: "", logs: [] };
+  if (!wasmExports) {
+    result.ok = false;
+    result.error = "Wasm is not loaded.";
+    return result;
+  }
+  if (!source.trim()) {
+    result.text = "(no source)";
+    return result;
+  }
+
+  engineEvent(ENGINE_EVENT.compile);
+  engineEvent(ENGINE_EVENT.run);
+  engineEvent(ENGINE_EVENT.call);
+  try {
+    const sandbox = buildSandbox(result.logs);
+    const names = Object.keys(sandbox);
+    const evaluate = new Function(
+      ...names,
+      `"use strict"; return eval(${JSON.stringify(source)});`,
+    );
+    result.value = evaluate(...names.map((name) => sandbox[name]));
+    result.text = formatResult(result.value);
+  } catch (error) {
+    result.ok = false;
+    result.error = String(error?.stack || error);
+    addHostConsole(CONSOLE_LEVEL.uncaught, result.error);
+    engineEvent(ENGINE_EVENT.exception);
+  } finally {
+    engineEvent(ENGINE_EVENT.complete);
+  }
+  recordScriptResult(source, result);
+  return result;
+}
+
+function isJavascriptUrl(url) {
+  return /^javascript:/i.test(url.trim());
+}
+
+function runJavascriptUrl(url) {
+  const code = url.trim().replace(/^javascript:/i, "");
+  const urlLength = writeWasmBytes(
+    () => wasmExports.lod_address_input_ptr(),
+    () => wasmExports.lod_address_input_capacity(),
+    url.trim(),
+  );
+  wasmExports.lod_set_address(urlLength);
+
+  const result = runJavascript(code);
+  const pageText = result.ok
+    ? result.text || "(no value)"
+    : `JavaScript error:\n\n${result.error}`;
+  const pageLength = writeWasmBytes(
+    () => wasmExports.lod_page_input_ptr(),
+    () => wasmExports.lod_page_input_capacity(),
+    pageText,
+  );
+  setScreenFromWasm(Number(wasmExports.lod_set_page(pageLength)));
+  fitScreen();
+  refreshDevtools();
+}
+
 async function loadUrl(url) {
+  if (isJavascriptUrl(url)) {
+    runJavascriptUrl(url);
+    return;
+  }
   try {
     const urlLength = writeWasmBytes(
       () => wasmExports.lod_address_input_ptr(),
@@ -220,6 +429,10 @@ function currentAddress() {
 async function loadAddress() {
   const url = currentAddress();
   if (!url) return;
+  if (isJavascriptUrl(url)) {
+    runJavascriptUrl(url);
+    return;
+  }
   await loadUrl(url);
 }
 
@@ -240,7 +453,9 @@ function buildNavbar(parsed) {
       button.textContent = item.label;
       button.title = item.title;
       button.setAttribute("aria-label", item.title);
-      button.addEventListener("click", toggleDevtools);
+      button.dataset.devtoolsToggle = "";
+      button.addEventListener("click", cycleDevtools);
+      devtoolsButtonEl = button;
       navbarEl.append(button);
       continue;
     }
@@ -308,28 +523,43 @@ function buildNavbar(parsed) {
     }
   }
 
+  updateDevtoolsButton();
+}
 
+function updateDevtoolsButton() {
+  if (!devtoolsButtonEl) return;
+  const next = DEVTOOLS_MODES[(DEVTOOLS_MODES.indexOf(devtoolsMode) + 1) % DEVTOOLS_MODES.length];
+  const state = devtoolsMode === "hidden" ? "Hidden" : devtoolsMode === "right" ? "Right" : "Bottom";
+  const nextLabel = next === "hidden" ? "Hidden" : next === "right" ? "Right" : "Bottom";
+  const title = `DevTools: ${state} (click for ${nextLabel})`;
+  devtoolsButtonEl.title = title;
+  devtoolsButtonEl.setAttribute("aria-label", title);
+  devtoolsButtonEl.dataset.mode = devtoolsMode;
+}
+
+function setDevtoolsMode(mode) {
+  devtoolsMode = DEVTOOLS_MODES.includes(mode) ? mode : "hidden";
+  const open = devtoolsMode !== "hidden";
+  devtoolsEl.hidden = !open;
+  splitterEl.hidden = !open;
+  appShellEl.classList.toggle("inspector-right", devtoolsMode === "right");
+  appShellEl.classList.toggle("inspector-bottom", devtoolsMode === "bottom");
+  updateDevtoolsButton();
+  if (open) {
+    buildDevtoolsTabs();
+    refreshDevtools();
+  }
+  fitScreen();
 }
 
 function closeDevtools() {
-  devtoolsEl.hidden = true;
-  splitterEl.hidden = true;
-  appShellEl.classList.remove("inspector-open");
-  fitScreen();
+  setDevtoolsMode("hidden");
 }
 
-function toggleDevtools() {
+function cycleDevtools() {
   if (!devtoolsEl) return;
-  if (!devtoolsEl.hidden) {
-    closeDevtools();
-    return;
-  }
-  devtoolsEl.hidden = false;
-  splitterEl.hidden = false;
-  appShellEl.classList.add("inspector-open");
-  buildDevtoolsTabs();
-  refreshDevtools();
-  fitScreen();
+  const index = DEVTOOLS_MODES.indexOf(devtoolsMode);
+  setDevtoolsMode(DEVTOOLS_MODES[(index + 1) % DEVTOOLS_MODES.length]);
 }
 
 function buildDevtoolsTabs() {
@@ -392,8 +622,64 @@ function prePanel(text) {
   return pre;
 }
 
+function buildScriptsPanel() {
+  if (devtoolsBodyEl.querySelector(".scripts-panel")) return;
+  devtoolsBodyEl.innerHTML = "";
+
+  const panel = document.createElement("div");
+  panel.className = "scripts-panel";
+
+  const label = document.createElement("label");
+  label.className = "scripts-label";
+  label.textContent = "Run DOM-less JavaScript in the host oracle (Step 0, not a security sandbox)";
+
+  const textarea = document.createElement("textarea");
+  textarea.className = "scripts-input";
+  textarea.spellcheck = false;
+  textarea.value = scriptsSource;
+  textarea.placeholder = "1 + 2";
+  textarea.addEventListener("input", () => {
+    scriptsSource = textarea.value;
+  });
+  textarea.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      runScriptsPanel();
+    }
+  });
+
+  const actions = document.createElement("div");
+  actions.className = "scripts-actions";
+  const run = document.createElement("button");
+  run.type = "button";
+  run.textContent = "Run";
+  run.addEventListener("click", runScriptsPanel);
+  const hint = document.createElement("span");
+  hint.className = "scripts-hint";
+  hint.textContent = "Ctrl/Cmd + Enter";
+  actions.append(run, hint);
+
+  const output = document.createElement("pre");
+  output.className = "scripts-output";
+  output.textContent = scriptsOutput || "(no output yet)";
+
+  panel.append(label, textarea, actions, output);
+  devtoolsBodyEl.append(panel);
+  textarea.focus();
+}
+
+function runScriptsPanel() {
+  if (!wasmExports) return;
+  runJavascript(scriptsSource);
+  refreshDevtools();
+}
+
 function refreshDevtools() {
   if (!wasmExports || devtoolsEl.hidden) return;
+  if (activeDevtoolsPanel === "scripts") {
+    buildScriptsPanel();
+    return;
+  }
   const data = window.lodaTelemetry();
   const text = data[activeDevtoolsPanel] || "";
   const lines = text.split("\n").filter(Boolean);
@@ -478,8 +764,13 @@ splitterEl.addEventListener("pointerdown", (event) => {
 splitterEl.addEventListener("pointermove", (event) => {
   if (!splitterDragging) return;
   const rect = appShellEl.getBoundingClientRect();
-  const height = clamp(rect.bottom - event.clientY - 8, 120, window.innerHeight - 180);
-  appShellEl.style.setProperty("--inspector-height", `${height}px`);
+  if (devtoolsMode === "right") {
+    const width = clamp(rect.right - event.clientX - 8, 220, window.innerWidth - 320);
+    appShellEl.style.setProperty("--inspector-width", `${width}px`);
+  } else {
+    const height = clamp(rect.bottom - event.clientY - 8, 120, window.innerHeight - 180);
+    appShellEl.style.setProperty("--inspector-height", `${height}px`);
+  }
   fitScreen();
 });
 splitterEl.addEventListener("pointerup", (event) => {
@@ -525,9 +816,15 @@ async function boot() {
 document.addEventListener("keydown", (event) => {
   if (!wasmExports) return;
 
-  if (event.key === "F12" || (event.key === "Escape" && !devtoolsEl.hidden)) {
+  if (event.key === "F12") {
     event.preventDefault();
-    toggleDevtools();
+    cycleDevtools();
+    return;
+  }
+
+  if (event.key === "Escape" && !devtoolsEl.hidden) {
+    event.preventDefault();
+    closeDevtools();
     return;
   }
 

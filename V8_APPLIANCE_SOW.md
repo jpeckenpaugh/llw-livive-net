@@ -25,7 +25,7 @@ Current browser artifacts:
 screen.txt, help.txt, manual.txt, report.md
 metadata, event log, console log, network log,
 storage, heap, GC, engine lifecycle
-host DevTools: Metadata, Events, Console, Network, Storage, Heap, GC, Engine
+host DevTools: Metadata, Events, Console, Network, Storage, Heap, GC, Engine, Scripts
 ```
 
 The ECMAScript engine/oracle is still deferred.
@@ -580,6 +580,7 @@ Optimize
 Deopt
 RequestGc
 Exception
+Complete
 Terminate
 ```
 

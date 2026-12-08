@@ -48,8 +48,13 @@ code, pre {
   overflow: hidden;
 }
 
-.app-shell.inspector-open {
+.app-shell.inspector-bottom {
   grid-template-rows: minmax(0, 1fr) 6px var(--inspector-height, 38dvh);
+}
+
+.app-shell.inspector-right {
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 6px var(--inspector-width, 34vw);
 }
 
 .browser-pane {
@@ -91,6 +96,12 @@ code, pre {
 .navbar button:hover {
   background: #223454;
   border-color: #3d5a85;
+}
+
+.navbar button[data-mode="right"],
+.navbar button[data-mode="bottom"] {
+  background: #22406b;
+  border-color: #3b82f6;
 }
 
 .navbar button[data-action="13"],
@@ -182,6 +193,13 @@ code, pre {
 
 .splitter:hover {
   background-color: rgb(59 130 246 / 10%);
+}
+
+.app-shell.inspector-right .splitter {
+  min-height: 0;
+  min-width: 6px;
+  cursor: col-resize;
+  background: linear-gradient(180deg, transparent, #b8c4d6, transparent) center / 1px 80% no-repeat;
 }
 
 .devtools {
@@ -289,6 +307,71 @@ code, pre {
 .devtools-empty {
   color: var(--muted);
   padding: .5rem 0;
+}
+
+.scripts-panel {
+  display: grid;
+  gap: .5rem;
+  align-content: start;
+}
+
+.scripts-label,
+.scripts-hint {
+  color: var(--muted);
+  font-size: .72rem;
+}
+
+.scripts-input {
+  width: 100%;
+  min-height: 6.5rem;
+  resize: vertical;
+  padding: .55rem .65rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  background: #050a14;
+  color: var(--ink);
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.scripts-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.scripts-actions {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+
+.scripts-actions button {
+  border: 1px solid #314564;
+  background: #1a2943;
+  color: var(--ink);
+  padding: .35rem .9rem;
+  border-radius: .4rem;
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.scripts-actions button:hover {
+  background: #223454;
+  border-color: #3d5a85;
+}
+
+.scripts-output {
+  margin: 0;
+  padding: .55rem .65rem;
+  min-height: 2.5rem;
+  border: 1px solid var(--line);
+  border-radius: .45rem;
+  background: #0d1627;
+  color: var(--good);
+  white-space: pre-wrap;
+  word-break: break-word;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .devtools-footer {

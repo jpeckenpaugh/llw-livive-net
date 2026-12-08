@@ -66,6 +66,8 @@ pub enum EngineEvent {
     RequestGc,
     /// Raise an exception.
     Exception,
+    /// Finish the current script and return to idle.
+    Complete,
     /// Terminate.
     Terminate,
 }
@@ -113,6 +115,7 @@ impl Engine {
                 self.script_id = self.script_id.saturating_add(1);
                 self.state = EngineState::Parsing;
                 self.compile_tier = "parser";
+                self.exception = false;
             }
             EngineEvent::RunScript => {
                 self.state = EngineState::Compiling;
@@ -143,6 +146,11 @@ impl Engine {
             EngineEvent::Exception => {
                 self.state = EngineState::Error;
                 self.exception = true;
+            }
+            EngineEvent::Complete => {
+                self.state = EngineState::Idle;
+                self.frame_depth = 0;
+                self.pending_tasks = 0;
             }
             EngineEvent::Terminate => {
                 self.state = EngineState::Terminated;
@@ -199,6 +207,8 @@ mod tests {
             EngineState::Collecting
         );
         assert_eq!(engine.apply(EngineEvent::Exception), EngineState::Error);
+        assert_eq!(engine.apply(EngineEvent::Complete), EngineState::Idle);
+        assert_eq!(engine.frame_depth, 0);
     }
 
     #[test]

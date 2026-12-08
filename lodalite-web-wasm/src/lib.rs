@@ -1674,6 +1674,7 @@ pub extern "C" fn lod_engine_event(event: u32) -> u32 {
             6 => EngineEvent::Deopt,
             7 => EngineEvent::RequestGc,
             8 => EngineEvent::Exception,
+            9 => EngineEvent::Complete,
             _ => EngineEvent::Terminate,
         };
         let state = ENGINE.apply(event);

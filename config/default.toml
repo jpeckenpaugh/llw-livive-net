@@ -1,0 +1,7 @@
+[screen]
+cols = 100
+rows = 36
+
+[demo]
+url = "https://llw.livive.net/"
+local_url = "http://127.0.0.1:8000/"

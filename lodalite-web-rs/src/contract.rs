@@ -887,6 +887,7 @@ fn write_contract(out: &mut impl fmt::Write) -> fmt::Result {
     writeln!(out, "devtools|panel|heap|Heap")?;
     writeln!(out, "devtools|panel|gc|GC")?;
     writeln!(out, "devtools|panel|engine|Engine")?;
+    writeln!(out, "devtools|panel|scripts|Scripts")?;
     writeln!(out, "rate_action|{}", CONTRACT.rate_action)?;
     for rate in CONTRACT.rates {
         writeln!(out, "rate|{}|{}|{}", rate.hz, rate.label, rate.key)?;
@@ -1389,6 +1390,7 @@ mod tests {
         assert!(text.contains("nav|▦|menu|0|Resolution|display\n"));
         assert!(text.contains("nav|▤|devtools|0|DevTools|\n"));
         assert!(text.contains("devtools|panel|network|Network\n"));
+        assert!(text.contains("devtools|panel|scripts|Scripts\n"));
         assert!(text.contains("favorite|cp.livive.net/login|https://cp.livive.net/login\n"));
         assert!(text.contains("display_action|17\n"));
         assert!(text.contains("display|phone-portrait|Phone portrait|40|66|portrait\n"));

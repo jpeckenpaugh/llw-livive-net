@@ -183,9 +183,12 @@ The UI chrome is an icon navigation bar: Back, Forward, Refresh, Cancel,
 Address, Favorites, and Resolution. Resolution opens a menu of display profiles.
 The host page uses a full-viewport shell: the browser pane fills the available
 space, the screen font is fitted to the pane, and the DevTools inspector docks
-below with a draggable splitter. The Address button clears the field for entry;
-Enter loads the typed URL through the host text proxy. Favorites opens a menu
-whose entries come from the Rust contract.
+right or bottom with a draggable splitter. The Address button clears the field
+for entry; Enter loads the typed URL through the host text proxy. Favorites
+opens a menu whose entries come from the Rust contract. A `javascript:` address,
+or a snippet from the DevTools Scripts panel, is evaluated by a DOM-less host
+oracle and its result becomes the Page text; engine lifecycle and console
+entries flow back into the Rust telemetry buffers.
 
 ### Startup
 
@@ -417,6 +420,7 @@ The JS hypervisor currently owns:
 - reading telemetry buffers
 - building the icon nav bar, favorites menu, resolution menu, and DevTools tabs from the manifest
 - fetching favorite URLs through the local text proxy
+- evaluating `javascript:` addresses and Scripts-panel snippets in the Step 0 host oracle
 - mapping keys and text input to actions
 - painting one `<pre>`
 - boot/error display

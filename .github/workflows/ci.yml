@@ -1,0 +1,20 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Run lodalite-web-rs tests
+        run: cargo test --manifest-path lodalite-web-rs/Cargo.toml
+      - name: Check wasm32 build
+        run: cargo check --manifest-path lodalite-web-rs/Cargo.toml --target wasm32-unknown-unknown
